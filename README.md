@@ -7,7 +7,7 @@ Lüleburgaz Kolay Tapu ofisinin portföy, müşteri, gösterim ve takip kayıtla
 1. [Supabase](https://supabase.com/dashboard) panelinde hesap açın. **New project** ile yeni bir proje oluşturun.
 2. **Free** planı ve **Frankfurt (eu-central-1)** bölgesini seçin. Veritabanı şifresini güvenli bir yerde saklayın.
 3. Sol menüde **SQL Editor → New query** seçin. GitHub’da [0001_init.sql](supabase/migrations/0001_init.sql) dosyasını açıp tamamını kopyalayın. Sorgu alanına yapıştırıp **Run** düğmesine basın. Bu işlemi yeni projede bir kez yapın.
-4. Supabase panelindeki **Connect** veya **Settings → Data API** bölümünden **Project URL** değerini alın. **Settings → API Keys** bölümünden **Publishable key** değerini kopyalayın. Eski bir projede **anon public** anahtarı da çalışır. `service_role` anahtarını, gizli API anahtarını ve veritabanı şifresini Cloudflare değişkenlerine veya GitHub’a eklemeyin.
+4. Supabase panelindeki **Connect** veya **Settings → Data API** bölümünden **Project URL** değerini alın. **Settings → API Keys** bölümünden **Publishable key** değerini kopyalayın. Eski bir projede **anon public** anahtarı da çalışır. `service_role` anahtarını, gizli API anahtarını ve veritabanı şifresini GitHub Actions değişkenlerine veya depoya eklemeyin.
 
 ## 2. Kaydı kapatın ve ilk broker’ı atayın
 
@@ -24,26 +24,21 @@ Lüleburgaz Kolay Tapu ofisinin portföy, müşteri, gösterim ve takip kayıtla
 
 4. Sonuçta adresin yanında `broker` yazdığını kontrol edin. Sonuç boşsa **Authentication → Users** listesindeki adresi kontrol edin.
 
-## 3. Cloudflare Pages’te yayınlayın
+## 3. GitHub Pages’te yayınlayın
 
-1. [Cloudflare](https://dash.cloudflare.com/) panelinde **Workers & Pages → Create application → Pages → Connect to Git** yolunu izleyin. GitHub hesabınızı bağlayıp `kolaytapu-takip` deposunu seçin.
-2. Üretim dalı olarak `main` seçin. Kurulum ekranında aşağıdaki değerleri girin. Depo kök dizini ayarını boş bırakın.
+Türkiye’de `*.pages.dev` adreslerine TFF kararı nedeniyle erişim engeli uygulandığından uygulama GitHub Pages’te yayınlanır.
 
-   | Ayar | Değer |
-   | --- | --- |
-   | Build command | `npm run build` |
-   | Build output directory | `dist` |
-   | `NODE_VERSION` | `22` |
-   | `VITE_SUPABASE_URL` | Supabase Project URL |
-   | `VITE_SUPABASE_ANON_KEY` | Supabase Publishable key veya eski anon public anahtarı |
-
-3. **Save and Deploy** düğmesine basın. Yayın tamamlanınca verilen `https://…pages.dev` adresini açın. Değişkenleri sonradan eklerseniz yeni bir dağıtım başlatın.
-4. Supabase’de **Authentication → URL Configuration** bölümüne dönün. **Site URL** olarak tam Pages adresini yazın. Aynı adresi **Redirect URLs** listesine de ekleyin. Böylece şifre yenileme e-postası doğru siteyi açar.
+1. GitHub’da `kolaytapu-takip` deposunun görünürlüğünü **Public** olarak ayarlayın. **Settings → Pages → Build and deployment → Source** alanında **GitHub Actions** seçin.
+2. **Settings → Secrets and variables → Actions → Variables → New repository variable** yolunu izleyin. Supabase’den aldığınız **Project URL** değerini `VITE_SUPABASE_URL`, **Publishable key** veya **anon public** anahtarını `VITE_SUPABASE_ANON_KEY` adıyla ekleyin.
+3. `main` dalına yapılan push dağıtımı başlatır. Elle başlatmak için **Actions → GitHub Pages → Run workflow** yolunu izleyip `main` dalını seçin. Dağıtım tamamlanınca [uygulamayı açın](https://kolaytapu39.github.io/kolaytapu-takip/).
+4. Supabase’de **Authentication → URL Configuration** bölümünü açın. **Site URL** olarak `https://kolaytapu39.github.io/kolaytapu-takip/` adresini kaydedin. **Redirect URLs** listesine şu iki adresi ekleyin:
+   - `https://kolaytapu39.github.io/kolaytapu-takip/`
+   - `https://kolaytapu39.github.io/kolaytapu-takip/**`
 5. Broker hesabıyla giriş yapın. **Şifremi unuttum** akışında e-postadaki bağlantı tarayıcıda yeni şifre belirleme sayfasını açar. Şifreyi değiştirdikten sonra ana ekran uygulamasında yeni şifreyle giriş yapın. Supabase’in varsayılan e-posta hizmeti proje ekibindeki adreslerle sınırlı olabilir. Ofis kullanıcılarına yenileme e-postası göndermek için **Authentication → SMTP Settings** bölümünde ofisin SMTP ayarlarını kullanın.
 
 ## 4. iPhone’a ekleyin
 
-1. Yayın adresini iPhone’da **Safari** ile açın.
+1. [GitHub Pages yayın adresini](https://kolaytapu39.github.io/kolaytapu-takip/) iPhone’da **Safari** ile açın.
 2. **Paylaş → Ana Ekrana Ekle** seçeneğine dokunun. Görünüyorsa **Web Uygulaması Olarak Aç** seçeneğini açık bırakın ve **Ekle**’ye dokunun.
 3. Ana ekrandaki **KT Takip** simgesinden uygulamayı açın ve e-posta ile şifrenizi girin. Sonraki açılışlarda oturum korunur. Gösterim kaydetmek ve ofis kayıtlarını görmek için internet bağlantısı gerekir.
 4. Uygulamada **Yeni sürüm hazır** uyarısı görünürse, açık formu kaydedip **Güncelle**’ye dokunun.
@@ -66,6 +61,8 @@ Müşteri telefonları kişisel veridir. Giriş ekranındaki **KVKK aydınlatma 
 2. `.env.example` dosyasını `.env` adıyla kopyalayın. Supabase proje adresini ve yayınlanabilir anahtarı girin.
 3. Sırasıyla `npm ci` ve `npm run dev` çalıştırıp terminalde gösterilen adresi açın.
 4. Üretim çıktısı için `npm run build`, kod kontrolü için `npm run lint` çalıştırın. Derlenmiş uygulamayı yerelde görmek için `npm run preview` kullanın.
+
+Cloudflare Pages gibi alan adının kökünden yayın yapan ortamlarda build değişkeni olarak `VITE_BASE=/` ayarlayın.
 
 ## Sahibinden ilanlarını aktarma
 
