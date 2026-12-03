@@ -66,3 +66,14 @@ Müşteri telefonları kişisel veridir. Giriş ekranındaki **KVKK aydınlatma 
 2. `.env.example` dosyasını `.env` adıyla kopyalayın. Supabase proje adresini ve yayınlanabilir anahtarı girin.
 3. Sırasıyla `npm ci` ve `npm run dev` çalıştırıp terminalde gösterilen adresi açın.
 4. Üretim çıktısı için `npm run build`, kod kontrolü için `npm run lint` çalıştırın. Derlenmiş uygulamayı yerelde görmek için `npm run preview` kullanın.
+
+## Sahibinden ilanlarını aktarma
+
+1. Supabase **SQL Editor** üzerinden [`0002_sahibinden.sql`](supabase/migrations/0002_sahibinden.sql) dosyasını bir kez çalıştırın. Yeni kurulumda önce `0001_init.sql` dosyasını çalıştırın.
+2. Bir bilgisayarda Sahibinden **Ofisim → İlanlar → İlan Transferi → Dosya oluşturarak transfer et** ekranını açın. Tüm ilanları seçin, SMS onayını tamamlayın ve hazırlanan ZIP dosyasını indirin.
+3. Kolay Tapu Takip'e broker hesabıyla giriş yapın. **Ayarlar → Sahibinden'den İçe Aktar** sayfasında ZIP dosyasını seçip **İçe aktar** düğmesine basın. İşlem tamamlanana kadar sayfayı açık tutun.
+4. Özette eklenen, güncellenen ve pasife alınan ilanları kontrol edin. Danışmanı bulunamayan ilanlara bu ekrandan veya ilan detayından danışman atayın.
+
+ZIP dosyası tarayıcıda açılır. Supabase Storage'a her ilanın ilk görseli, en uzun kenarı en fazla 900 piksel olan JPEG kapak olarak yüklenir. Kapakların bağlantıları herkese açık okunabilir. Yalnızca `ilanBilgileri_….json` dosyasıyla da aktarım yapılabilir. Bu seçenekte mevcut kapaklar korunur, yeni ilanlar yer tutucuyla görünür.
+
+Her aktarım ofisin tam ilan listesini temsil eder. Dosyada bulunmayan ilanlar pasif olur. Bu ilanlara **İlanlar → İlan durumu → Pasif** filtresinden ulaşılır. JSON dosyasındaki **İlan no** alanı kaynak kodudur. Gerçek Sahibinden numarası varsa başlıkla eşleşen `sahibinden_danisman_eslesme` kaydından alınır. Bu tabloya broker yetkisiyle başlık, danışman adı ve varsa gerçek ilan numarası eklenebilir.

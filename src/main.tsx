@@ -7,6 +7,7 @@ import * as api from './lib/api'
 import { Field, formValues, Notice, useQuery, useSave } from './components'
 import { CustomerPage, Customers, Properties, PropertyPage } from './records'
 import { ShowingPage, Today } from './showings'
+import { SahibindenImportPage, SahibindenListingPage, SahibindenListings } from './sahibinden'
 import type { Profile } from './types'
 import './style.css'
 
@@ -15,6 +16,7 @@ const tabs = [
   { to: '/gosterim/yeni', label: 'Gösterim+', icon: 'M12 5v14 M5 12h14' },
   { to: '/musteriler', label: 'Müşteriler', icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M17 15a4 4 0 0 1 5 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M16 3a4 4 0 0 1 0 8' },
   { to: '/portfoyler', label: 'Portföyler', icon: 'M3 10l9-7 9 7v10H3z M9 20v-7h6v7' },
+  { to: '/ilanlar', label: 'İlanlar', icon: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5' },
 ]
 
 function Brand() {
@@ -90,10 +92,12 @@ function Account({ id }: { id: string }) {
 
 function Workspace({ profile }: { profile: Profile }) {
   const save = useSave()
+  const broker = profile.rol === 'broker'
   return <>
     <header className="topbar"><div className="topbar-content">
       <Link to="/" aria-label="Kolay Tapu Takip, Bugün"><Brand /></Link>
       <div className="account"><span>{profile.ad_soyad} · {profile.rol === 'broker' ? 'Broker' : 'Danışman'}</span>
+        <Link className="logout inline-flex items-center" to="/ayarlar">Ayarlar</Link>
         <button className="logout" onClick={() => void save.run(api.signOut)} disabled={save.busy}>Çıkış yap</button>
       </div>
     </div></header>
@@ -111,6 +115,16 @@ function Workspace({ profile }: { profile: Profile }) {
         <Route path="musteriler/:id/duzenle" element={<CustomerPage edit profile={profile} />} />
         <Route path="gosterim/yeni" element={<ShowingPage profile={profile} />} />
         <Route path="gosterim/:id" element={<ShowingPage profile={profile} />} />
+        <Route path="ilanlar" element={<SahibindenListings />} />
+        <Route path="ilanlar/:id" element={<SahibindenListingPage broker={broker} />} />
+        <Route path="ayarlar" element={<>
+          <div className="page-heading"><h1>Ayarlar</h1></div>
+          <div className="panel form">
+            <p>{profile.ad_soyad} · {profile.email}</p>
+            {broker && <Link className="secondary justify-self-start" to="/ayarlar/sahibinden">Sahibinden'den İçe Aktar</Link>}
+          </div>
+        </>} />
+        {broker && <Route path="ayarlar/sahibinden" element={<SahibindenImportPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </main>

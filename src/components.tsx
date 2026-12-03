@@ -39,12 +39,13 @@ export function useQuery<T>(get: () => Promise<T>) {
 
 interface Page<T> { items: T[]; next: number | null; count?: number | null }
 
-export function PagedList<T>({ load, render, empty, countLabel, interactive = false }: {
+export function PagedList<T>({ load, render, empty, countLabel, interactive = false, listClassName }: {
   load: (offset: number) => Promise<Page<T>>
   render: (item: T) => ReactNode
   empty: string
   countLabel?: string
   interactive?: boolean
+  listClassName?: string
 }) {
   const [request, setRequest] = useState({ offset: 0 })
   const [page, setPage] = useState<Page<T>>({ items: [], next: 0 })
@@ -75,7 +76,7 @@ export function PagedList<T>({ load, render, empty, countLabel, interactive = fa
 
   return <>
     {countLabel && page.count != null && <p className="muted">{page.count} {countLabel}</p>}
-    {page.items.length > 0 && <ul className={interactive ? 'choices' : 'record-list'}>{page.items.map(render)}</ul>}
+    {page.items.length > 0 && <ul className={listClassName ?? (interactive ? 'choices' : 'record-list')}>{page.items.map(render)}</ul>}
     {pending && <Notice>Yükleniyor…</Notice>}
     {error && <><Notice error>{error}</Notice><button type="button" className="secondary" onClick={() => more(request.offset)}>Tekrar dene</button></>}
     {!pending && !error && page.items.length === 0 && <Notice>{empty}</Notice>}
