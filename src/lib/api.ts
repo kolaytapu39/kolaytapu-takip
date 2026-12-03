@@ -1,5 +1,5 @@
 import { createClient, type Session } from '@supabase/supabase-js'
-import type { Customer, Filters, Profile, Property, PropertyOwner, Showing, ShowingInput } from '../types'
+import type { Customer, Filters, Profile, Property, PropertyOwner, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput } from '../types'
 import { day, phoneDigits, requiredPhone, searchable } from './format'
 
 const url = import.meta.env.VITE_SUPABASE_URL
@@ -172,4 +172,76 @@ export async function saveShowing(values: ShowingInput, id?: string) {
 export async function deleteRecord(table: 'portfoyler' | 'musteriler' | 'gosterimler', id: string) {
   const { error } = await supabase.from(table).delete().eq('id', id).select('id').single()
   result(null, error, 'Kayıt silinemedi.')
+}
+
+const listingsTable = 'sahibinden_ilanlar'
+const listingCovers = supabase.storage.from('ilan-kapaklari')
+
+export async function sahibindenListings(filters: Filters, offset: number) {
+  let query = supabase.from(listingsTable).select('*', { count: 'exact' })
+  if (filters.status !== 'all') query = query.eq('aktif', filters.status !== 'inactive')
+  if (filters.category) query = query.eq('emlak_turu', filters.category)
+  if (filters.operation) query = query.eq('islem_turu', filters.operation)
+  if (filters.advisor) query = query.eq('danisman_adi', filters.advisor)
+  const term = searchable(filters.search ?? '').replace(/[%_*\\]/g, ' ').trim()
+  if (term) query = query.ilike('arama_metin', '%' + term + '%')
+  const { data, error, count } = await query.order('ilk_gorulme', { ascending: false })
+    .order('id').range(offset, offset + pageSize - 1).returns<SahibindenListing[]>()
+  const items = result(data ?? [], error, 'İlanlar yüklenemedi.')
+  return { items, count, next: offset + items.length < (count ?? 0) ? offset + items.length : null }
+}
+
+export async function getSahibindenListing(id: string) {
+  const { data, error } = await supabase.from(listingsTable).select('*').eq('id', id).single<SahibindenListing>()
+  return requiredRow(data, error, 'İlan bulunamadı veya yüklenemedi.')
+}
+
+export async function sahibindenFilterValues() {
+  const fields = 'danisman_adi,emlak_turu,islem_turu'
+  type Values = Pick<SahibindenListing, 'danisman_adi' | 'emlak_turu' | 'islem_turu'>
+  const names = new Set<string>()
+  const categories = new Set<string>()
+  const operations = new Set<string>()
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase.from(listingsTable).select(fields)
+      .order('id').range(from, from + pageSize - 1).returns<Values[]>()
+    const rows = result(data ?? [], error, 'İlan filtreleri yüklenemedi.')
+    for (const row of rows) {
+      if (row.danisman_adi) names.add(row.danisman_adi)
+      if (row.emlak_turu) categories.add(row.emlak_turu)
+      if (row.islem_turu) operations.add(row.islem_turu)
+    }
+    if (rows.length < pageSize) return { names: [...names], categories: [...categories], operations: [...operations] }
+  }
+}
+
+export async function sahibindenAdvisorNames() {
+  const [values, profiles] = await Promise.all([sahibindenFilterValues(), advisors()])
+  return [...new Set([...values.names, ...profiles.map(profile => profile.ad_soyad)])]
+}
+
+export async function assignSahibindenAdvisor(id: string, name: string | null) {
+  const { data, error } = await supabase.from(listingsTable).update({ danisman_adi: name }).eq('id', id).select('id').single()
+  requiredRow(data, error, 'Danışman kaydedilemedi.')
+}
+
+export async function existingSahibindenCovers(listings: Pick<SahibindenImportRow, 'kaynak_kodu' | 'baslik'>[]) {
+  const { data, error } = await supabase.rpc('sahibinden_mevcut_kapaklar', { ilanlar: listings })
+  if (error || !Array.isArray(data)) throw new Error('Mevcut kapak bilgileri yüklenemedi.')
+  const covers = data as { kaynak_kodu: string; kapak_kaynak_adi: string }[]
+  return new Map(covers.map(row => [row.kaynak_kodu, row.kapak_kaynak_adi]))
+}
+
+export function sahibindenCoverUrl(path: string) {
+  return listingCovers.getPublicUrl(path).data.publicUrl
+}
+
+export async function uploadSahibindenCover(path: string, cover: Blob) {
+  const { error } = await listingCovers.upload(path, cover, { upsert: true, contentType: 'image/jpeg', cacheControl: '60' })
+  if (error) throw new Error('Kapak fotoğrafı yüklenemedi. Lütfen tekrar deneyin.')
+}
+
+export async function importSahibindenListings(listings: SahibindenImportRow[]) {
+  const { data, error } = await supabase.rpc('sahibinden_ice_aktar', { ilanlar: listings })
+  return requiredRow(data as SahibindenImportResult | null, error, 'İlanlar içe aktarılamadı. Lütfen tekrar deneyin.')
 }

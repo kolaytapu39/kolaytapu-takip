@@ -84,3 +84,40 @@ export interface Filters {
   interest?: string
   overdue?: string
 }
+
+export interface SahibindenImportRow {
+  kaynak_kodu: string
+  baslik: string
+  fiyat: number | null
+  para_birimi: string | null
+  fiyat_metin: string | null
+  kategori: string | null
+  emlak_turu: string | null
+  islem_turu: string | null
+  alt_tur: string | null
+  adres: string | null
+  enlem: number | null
+  boylam: number | null
+  oda_sayisi: string | null
+  m2_brut: number | null
+  m2_net: number | null
+  kapak_yolu?: string | null
+  kapak_kaynak_adi?: string | null
+  gorsel_sayisi: number
+}
+
+export interface SahibindenListing extends Omit<SahibindenImportRow, 'kapak_yolu' | 'kapak_kaynak_adi'> {
+  id: string
+  ilan_no: string | null
+  kapak_yolu: string | null
+  kapak_kaynak_adi: string | null
+  danisman_adi: string | null
+  aktif: boolean
+}
+
+export interface SahibindenImportResult {
+  yeni: number
+  guncellenen: number
+  pasife_alinan: number
+  danismansiz: Pick<SahibindenListing, 'id' | 'baslik'>[]
+}
