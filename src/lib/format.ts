@@ -1,0 +1,48 @@
+const zone = 'Europe/Istanbul'
+const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' })
+const timeFormat = new Intl.DateTimeFormat('tr-TR', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const dateFormat = new Intl.DateTimeFormat('tr-TR', { timeZone: zone, dateStyle: 'medium' })
+const dateTimeFormat = new Intl.DateTimeFormat('tr-TR', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' })
+const currency = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 })
+
+export function day(offset = 0) {
+  const today = new Date(dayFormat.format(new Date()) + 'T12:00:00+03:00')
+  today.setUTCDate(today.getUTCDate() + offset)
+  return dayFormat.format(today)
+}
+
+export function localDateTime(value = new Date()) {
+  return dayFormat.format(value) + 'T' + timeFormat.format(value)
+}
+
+export function displayDate(value: string) {
+  return value.includes('T') ? dateTimeFormat.format(new Date(value)) : dateFormat.format(new Date(value + 'T12:00:00+03:00'))
+}
+
+export const money = (value: number) => currency.format(value)
+export const searchable = (value: string) => value.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ı', 'i').trim()
+
+export function phoneDigits(value: string) {
+  return value.replace(/\D/g, '').replace(/^(0|90(?=5|$))/, '')
+}
+
+export function phoneMask(value: string) {
+  const digits = phoneDigits(value).slice(0, 10)
+  const groups = [digits.slice(0, 3), digits.slice(3, 6), digits.slice(6, 8), digits.slice(8, 10)].filter(Boolean)
+  return groups.length ? ['0', ...groups].join(' ') : value.replace(/\D/g, '').slice(0, 1)
+}
+
+export function requiredPhone(value: string) {
+  const digits = phoneDigits(value)
+  if (!/^5\d{9}$/.test(digits)) throw new Error('Telefonu 05XX XXX XX XX biçiminde girin.')
+  return digits
+}
+
+export const categories = { konut: 'Konut', ticari: 'Ticari', arsa: 'Arsa', tarla: 'Tarla' }
+export const propertyOperations = { satilik: 'Satılık', kiralik: 'Kiralık' }
+export const customerOperations = { satin_alma: 'Satın alma', kiralama: 'Kiralama' }
+export const propertyStatuses = { aktif: 'Aktif', opsiyonlu: 'Opsiyonlu', satildi: 'Satıldı', kiralandi: 'Kiralandı', pasif: 'Pasif' }
+export const customerStatuses = { aktif: 'Aktif', kazanildi: 'Kazanıldı', kaybedildi: 'Kaybedildi' }
+export const interests = { sicak: 'Sıcak', ilik: 'Ilık', soguk: 'Soğuk' }
+export const outcomes = { dusunuyor: 'Düşünüyor', begendi: 'Beğendi', begenmedi: 'Beğenmedi', tekrar_gezecek: 'Tekrar gezecek', teklif_verdi: 'Teklif verdi' }
+export const sources: Record<string, string> = { sahibinden: 'Sahibinden', emlakjet: 'Emlakjet', hepsiemlak: 'Hepsiemlak', instagram: 'Instagram', referans: 'Referans', ofis: 'Ofis', tabela: 'Tabela', diger: 'Diğer' }
