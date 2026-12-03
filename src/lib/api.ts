@@ -36,7 +36,8 @@ export async function signOut() {
 }
 
 export async function resetPassword(email: string) {
-  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin })
+  const redirectTo = window.location.origin + import.meta.env.BASE_URL
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
   result(null, error, 'Şifre yenileme e-postası gönderilemedi. Lütfen tekrar deneyin.')
 }
 

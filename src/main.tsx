@@ -20,7 +20,7 @@ const tabs = [
 ]
 
 function Brand() {
-  return <div className="brand"><img src="/icons/icon-180.png" alt="" width="40" height="40" />Kolay Tapu <span>Takip</span></div>
+  return <div className="brand"><img src={import.meta.env.BASE_URL + 'icons/icon-180.png'} alt="" width="40" height="40" />Kolay Tapu <span>Takip</span></div>
 }
 
 function UpdateBanner() {
@@ -168,4 +168,4 @@ function App() {
   </>
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>)
+createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter basename={import.meta.env.BASE_URL}><App /></BrowserRouter></StrictMode>)
