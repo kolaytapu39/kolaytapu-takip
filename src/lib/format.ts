@@ -46,3 +46,7 @@ export const customerStatuses = { aktif: 'Aktif', kazanildi: 'Kazanıldı', kayb
 export const interests = { sicak: 'Sıcak', ilik: 'Ilık', soguk: 'Soğuk' }
 export const outcomes = { dusunuyor: 'Düşünüyor', begendi: 'Beğendi', begenmedi: 'Beğenmedi', tekrar_gezecek: 'Tekrar gezecek', teklif_verdi: 'Teklif verdi' }
 export const sources: Record<string, string> = { sahibinden: 'Sahibinden', emlakjet: 'Emlakjet', hepsiemlak: 'Hepsiemlak', instagram: 'Instagram', referans: 'Referans', ofis: 'Ofis', tabela: 'Tabela', diger: 'Diğer' }
+
+export function listingTitle(title: string) {
+  return title.replace(/^\s*kolaytapu(?:['’]dan)?(?:\s*[-–—:]\s*|\s+)/i, '').trim() || title
+}

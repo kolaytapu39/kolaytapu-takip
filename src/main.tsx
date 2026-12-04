@@ -105,7 +105,7 @@ function Workspace({ profile }: { profile: Profile }) {
       {save.error && <Notice error>{save.error}</Notice>}
       <Routes>
         <Route index element={<Today profile={profile} />} />
-        <Route path="portfoyler" element={<Properties profile={profile} />} />
+        <Route path="portfoyler" element={<Properties />} />
         <Route path="portfoyler/yeni" element={<PropertyPage profile={profile} />} />
         <Route path="portfoyler/:id" element={<PropertyPage profile={profile} />} />
         <Route path="portfoyler/:id/duzenle" element={<PropertyPage edit profile={profile} />} />
