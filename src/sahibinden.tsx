@@ -2,7 +2,7 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Details, Field, Heading, Notice, PagedList, Search, Select, useQuery, useSave } from './components'
 import * as api from './lib/api'
-import { money } from './lib/format'
+import { listingTitle, money } from './lib/format'
 import type { Filters, SahibindenImportResult, SahibindenListing } from './types'
 
 function choices(empty: string, values: string[] = []) {
@@ -10,10 +10,6 @@ function choices(empty: string, values: string[] = []) {
     ['', empty],
     ...[...values].sort((a, b) => a.localeCompare(b, 'tr')).map(value => [value, value]),
   ])
-}
-
-function displayTitle(title: string) {
-  return title.replace(/^kolaytapu(?:['’]dan)?(?:\s+|\s*[-–—:]\s*)/i, '').trim() || title
 }
 
 function displayPrice(listing: SahibindenListing) {
@@ -60,7 +56,7 @@ export function SahibindenListings() {
         <Link className="listing-card" to={listing.id}>
           <Cover listing={listing} />
           <div className="listing-card-body">
-            <strong>{displayTitle(listing.baslik)}</strong>
+            <strong>{listingTitle(listing.baslik)}</strong>
             <p className="listing-price">{displayPrice(listing)}</p>
             <div className="listing-tags">
               {listing.islem_turu && <span>{listing.islem_turu}</span>}
@@ -114,7 +110,7 @@ function ListingDetail({ id, broker }: { id: string; broker: boolean }) {
   return <>
     <Link className="back" to="/ilanlar">İlanlara dön</Link>
     {listing ? <>
-      <Heading title={displayTitle(listing.baslik)} />
+      <Heading title={listingTitle(listing.baslik)} />
       <article className="panel form">
         <Cover listing={listing} large />
         <p className="listing-price text-2xl">{displayPrice(listing)}</p>
@@ -198,7 +194,7 @@ function UnassignedListings({ listings, assigned }: {
   return <section>
     <h2>Danışman atanmamış ilanlar ({listings.length})</h2>
     {data ? <ul className="listing-grid">{listings.map(listing => <li className="panel form" key={listing.id}>
-      <Link className="font-semibold underline" to={'/ilanlar/' + listing.id}>{displayTitle(listing.baslik)}</Link>
+      <Link className="font-semibold underline" to={'/ilanlar/' + listing.id}>{listingTitle(listing.baslik)}</Link>
       <AdvisorAssignment id={listing.id} names={data} onSave={() => assigned(listing.id)} />
     </li>)}</ul> : <Notice error={Boolean(error)}>{error ?? 'Danışmanlar yükleniyor…'}</Notice>}
   </section>

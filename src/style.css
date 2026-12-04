@@ -61,7 +61,7 @@ legend { @apply mb-2 font-semibold; }
 .choices { @apply max-h-56 overflow-auto rounded-lg border border-neutral-200; }
 .choices li + li { @apply border-t border-neutral-200; }
 .choices button { @apply flex min-h-12 w-full flex-wrap items-center justify-between gap-x-2 px-3 py-2 text-left hover:bg-neutral-100; }
-.choices button span, .muted { @apply text-sm text-neutral-600; }
+.choices button > span, .muted { @apply text-sm text-neutral-600; }
 
 .record-list { @apply grid gap-2; }
 .record-link { @apply grid min-h-11 gap-1 hover:border-neutral-400; }
@@ -99,3 +99,14 @@ legend { @apply mb-2 font-semibold; }
 .listing-tags { @apply flex flex-wrap gap-2; }
 .listing-tags span { @apply rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-semibold text-neutral-700; }
 .listing-tags span:first-child { @apply bg-yellow-100 text-coal; }
+
+.property-card-content { @apply grid w-full grid-cols-[4rem_minmax(0,1fr)] items-start gap-3 sm:grid-cols-[5rem_minmax(0,1fr)]; }
+.property-card-body { @apply grid min-w-0 justify-items-start gap-1; overflow-wrap: anywhere; }
+.property-cover { @apply grid aspect-square w-full place-items-center overflow-hidden rounded-lg bg-neutral-200 text-neutral-600; }
+.property-cover img { @apply h-full w-full object-cover; }
+.property-cover-large { @apply aspect-video; }
+.property-cover-large img { @apply object-contain; }
+.property-cover-placeholder { font-size: 2rem; line-height: 1; }
+.property-cover-large .property-cover-placeholder { font-size: 4rem; }
+.property-advisor { @apply inline-block rounded-full bg-yellow-100 px-2.5 py-1 text-xs font-semibold text-coal; }
+.property-summary { @apply mt-3 flex flex-wrap items-center gap-3 text-xl; }

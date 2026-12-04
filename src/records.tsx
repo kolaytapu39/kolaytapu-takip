@@ -2,10 +2,11 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import * as api from './lib/api'
 import {
-  categories, customerOperations, customerStatuses, displayDate, interests, money, phoneMask,
+  categories, customerOperations, customerStatuses, displayDate, interests, listingTitle, money, phoneMask,
   propertyOperations, propertyStatuses, requiredPhone, sources,
 } from './lib/format'
 import { Details, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, Select, ShowingRow, useQuery, useSave } from './components'
+import { PropertyAdvisorBadge, PropertyCardContent, PropertyCover, PropertyPrice, propertyAdvisor } from './property-card'
 import type { Customer, Filters, Profile, Property, PropertyOwner } from './types'
 
 function useFilters() {
@@ -15,10 +16,15 @@ function useFilters() {
   return { filters, change, select }
 }
 
-export function Properties({ profile }: { profile: Profile }) {
+export function Properties() {
   const { filters, change, select } = useFilters()
   const { data: advisors, error } = useQuery(api.advisors)
-  const load = useCallback((offset: number) => api.properties(filters, offset), [filters])
+  const { data: listingFilters, error: listingFilterError } = useQuery(api.sahibindenFilterValues)
+  const advisorNames = new Set([...(advisors ?? []).map(row => row.ad_soyad), ...(listingFilters?.names ?? [])])
+  const filterAdvisors = filters.advisor ? advisors : undefined
+  const load = useCallback((offset: number) => api.properties(filters, offset, filters.advisor
+    ? row => propertyAdvisor(row, filterAdvisors) === filters.advisor
+    : undefined), [filters, filterAdvisors])
   return <>
     <Heading title="Portföyler"><Link className="primary" to="/portfoyler/yeni">Portföy ekle</Link></Heading>
     <div className="panel filters">
@@ -26,15 +32,15 @@ export function Properties({ profile }: { profile: Profile }) {
       <Select label="Kategori" options={{ '': 'Tümü', ...categories }} onChange={select('category')} />
       <Select label="İşlem" options={{ '': 'Tümü', ...propertyOperations }} onChange={select('operation')} />
       <Select label="Durum" options={{ '': 'Tümü', ...propertyStatuses }} onChange={select('status')} />
-      <Select label="Danışman" options={{ '': 'Tümü', [profile.id]: profile.ad_soyad, ...Object.fromEntries((advisors ?? []).map(row => [row.id, row.ad_soyad])) }} onChange={select('advisor')} />
+      <Select label="Danışman" options={{ '': 'Tümü', ...Object.fromEntries(
+        [...advisorNames].sort((a, b) => a.localeCompare(b, 'tr')).map(name => [name, name]),
+      ) }} onChange={select('advisor')} />
       {error && <Notice error>{error}</Notice>}
+      {listingFilterError && <Notice error>{listingFilterError}</Notice>}
     </div>
     <PagedList key={JSON.stringify(filters)} load={load} empty="Portföy bulunamadı." render={row =>
       <li key={row.id}><Link className="record record-link" to={'/portfoyler/' + row.id}>
-        <span className="eyebrow">{row.portfoy_no} · {propertyOperations[row.islem_tipi]}</span>
-        <strong>{row.baslik}</strong>
-        <span className="muted">{[categories[row.kategori], row.mahalle, propertyStatuses[row.durum]].filter(Boolean).join(' · ')}</span>
-        {row.fiyat !== null && <span>{money(row.fiyat)}</span>}
+        <PropertyCardContent row={row} advisor={propertyAdvisor(row, advisors)} />
       </Link></li>
     } />
   </>
@@ -71,6 +77,7 @@ function PropertyRecord({ id, edit, profile }: { id: string; edit: boolean; prof
   const load = useCallback(() => api.getProperty(id), [id])
   const history = useCallback((offset: number) => api.showings({ property: id }, offset), [id])
   const { data, error } = useQuery(load)
+  const { data: advisors, error: advisorError } = useQuery(api.advisors)
   if (!data) return <Notice error={Boolean(error)}>{error ?? 'Portföy yükleniyor…'}</Notice>
   const { property: row, owner } = data
   const canEdit = profile.rol === 'broker' || row.sorumlu_id === profile.id
@@ -78,12 +85,20 @@ function PropertyRecord({ id, edit, profile }: { id: string; edit: boolean; prof
   const listing = row.ilan_linki && /^https?:\/\//i.test(row.ilan_linki) ? row.ilan_linki : null
   return <>
     <Link className="back" to="/portfoyler">← Portföyler</Link>
-    <Heading title={row.baslik}>{canEdit && <Link className="secondary" to={'/portfoyler/' + id + '/duzenle'}>Düzenle</Link>}</Heading>
+    <Heading title={listingTitle(row.baslik)}>{canEdit && <Link className="secondary" to={'/portfoyler/' + id + '/duzenle'}>Düzenle</Link>}</Heading>
+    <section className="panel">
+      <PropertyCover large path={row.sahibinden_ilanlar?.kapak_yolu} />
+      <div className="property-summary">
+        <PropertyPrice row={row} />
+        <PropertyAdvisorBadge name={propertyAdvisor(row, advisors)} />
+      </div>
+      {advisorError && <Notice error>{advisorError}</Notice>}
+    </section>
     <section className="panel">
       <Details entries={[
         ['Portföy no', row.portfoy_no], ['Kategori', categories[row.kategori]], ['İşlem', propertyOperations[row.islem_tipi]],
         ['Durum', propertyStatuses[row.durum]], ['Mahalle', row.mahalle], ['Adres', row.adres], ['Ada / parsel', row.ada_parsel],
-        ['Fiyat', row.fiyat !== null && money(row.fiyat) || null], ['Alan', row.m2 !== null ? row.m2 + ' m²' : null],
+        ['Alan', row.m2 !== null ? row.m2 + ' m²' : null],
         ['Oda sayısı', row.oda_sayisi], ['İlan', listing && <a href={listing} target="_blank" rel="noreferrer">İlanı aç</a>],
         ['Mal sahibi', owner?.mal_sahibi_ad], ['Mal sahibi telefonu', owner?.mal_sahibi_tel ? phoneMask(owner.mal_sahibi_tel) : null], ['Notlar', row.notlar],
       ]} />

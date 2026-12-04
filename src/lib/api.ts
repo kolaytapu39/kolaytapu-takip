@@ -1,5 +1,5 @@
 import { createClient, type Session } from '@supabase/supabase-js'
-import type { Customer, Filters, Profile, Property, PropertyOwner, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput } from '../types'
+import type { Customer, Filters, Profile, Property, PropertyOwner, PropertyWithListing, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput } from '../types'
 import { day, phoneDigits, requiredPhone, searchable } from './format'
 
 const url = import.meta.env.VITE_SUPABASE_URL
@@ -7,7 +7,7 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY
 export const configured = Boolean(url && key)
 const supabase = createClient(url || 'https://example.invalid', key || 'unconfigured')
 export const pageSize = 50
-const propertyColumns = 'id,portfoy_no,baslik,kategori,islem_tipi,mahalle,adres,ada_parsel,fiyat,m2,oda_sayisi,ilan_linki,sorumlu_id,durum,notlar'
+const propertyColumns = 'id,portfoy_no,baslik,kategori,islem_tipi,mahalle,adres,ada_parsel,fiyat,m2,oda_sayisi,ilan_linki,sorumlu_id,durum,notlar,sahibinden_ilanlar(kapak_yolu,danisman_adi)'
 const showingColumns = '*,musteri:musteriler(id,ad_soyad),portfoy:portfoyler(id,baslik,portfoy_no),danisman:profiles!gosterimler_danisman_id_fkey(ad_soyad)'
 
 function result<T>(data: T, error: { code?: string } | null, message = 'İşlem tamamlanamadı. Lütfen tekrar deneyin.'): T {
@@ -62,13 +62,13 @@ interface Page<T> {
   next: number | null
 }
 
-async function searchPage<T>(offset: number, term: string, fields: (row: T) => (string | null)[], fetch: (from: number) => Promise<T[]>): Promise<Page<T>> {
+async function searchPage<T>(offset: number, term: string, fields: (row: T) => (string | null)[], fetch: (from: number) => Promise<T[]>, matches?: (row: T) => boolean): Promise<Page<T>> {
   const items: T[] = []
   const needle = searchable(term)
   for (let from = offset; ; from += pageSize) {
     const rows = await fetch(from)
     for (const [index, row] of rows.entries()) {
-      if (fields(row).some(value => searchable(value ?? '').includes(needle))) items.push(row)
+      if ((!matches || matches(row)) && (!needle || fields(row).some(value => searchable(value ?? '').includes(needle)))) items.push(row)
       if (items.length === pageSize) {
         return { items, next: index + 1 < rows.length || rows.length === pageSize ? from + index + 1 : null }
       }
@@ -77,16 +77,15 @@ async function searchPage<T>(offset: number, term: string, fields: (row: T) => (
   }
 }
 
-export function properties(filters: Filters, offset: number) {
-  return searchPage<Property>(offset, filters.search ?? '', row => [row.portfoy_no, row.baslik, row.mahalle], async from => {
+export function properties(filters: Filters, offset: number, matchesAdvisor?: (row: PropertyWithListing) => boolean) {
+  return searchPage<PropertyWithListing>(offset, filters.search ?? '', row => [row.portfoy_no, row.baslik, row.mahalle], async from => {
     let query = supabase.from('portfoyler').select(propertyColumns)
     if (filters.category) query = query.eq('kategori', filters.category)
     if (filters.operation) query = query.eq('islem_tipi', filters.operation)
     if (filters.status) query = query.eq('durum', filters.status)
-    if (filters.advisor) query = query.eq('sorumlu_id', filters.advisor)
-    const { data, error } = await query.order('created_at', { ascending: false }).order('id').range(from, from + pageSize - 1).returns<Property[]>()
+    const { data, error } = await query.order('created_at', { ascending: false }).order('id').range(from, from + pageSize - 1).returns<PropertyWithListing[]>()
     return result(data ?? [], error, 'Portföyler yüklenemedi.')
-  })
+  }, matchesAdvisor)
 }
 
 export function customers(filters: Filters, offset: number) {
@@ -106,7 +105,7 @@ export function customers(filters: Filters, offset: number) {
 
 export async function getProperty(id: string) {
   const [property, owner] = await Promise.all([
-    supabase.from('portfoyler').select(propertyColumns).eq('id', id).single<Property>(),
+    supabase.from('portfoyler').select(propertyColumns).eq('id', id).single<PropertyWithListing>(),
     supabase.rpc('portfoy_mal_sahibi', { portfoy: id }).maybeSingle<PropertyOwner>(),
   ])
   return {

@@ -31,6 +31,10 @@ export interface Property {
   notlar: string | null
 }
 
+export interface PropertyWithListing extends Property {
+  sahibinden_ilanlar: Pick<SahibindenListing, 'kapak_yolu' | 'danisman_adi'> | null
+}
+
 export interface PropertyOwner {
   mal_sahibi_ad: string | null
   mal_sahibi_tel: string | null

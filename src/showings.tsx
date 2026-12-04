@@ -1,8 +1,9 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import * as api from './lib/api'
-import { day, displayDate, localDateTime, outcomes, phoneMask } from './lib/format'
+import { day, displayDate, listingTitle, localDateTime, outcomes, phoneMask } from './lib/format'
 import { ChoiceGroup, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, ShowingRow, useQuery, useSave } from './components'
+import { PropertyCardContent, propertyAdvisor } from './property-card'
 import { DeleteButton } from './records'
 import type { Profile, Showing, Outcome } from './types'
 
@@ -48,13 +49,14 @@ function ShowingForm({ row }: { row?: Showing }) {
   const save = useSave()
   const [locationMode, setLocationMode] = useState(row && !row.portfoy_id ? 'outside' : 'portfolio')
   const [customerMode, setCustomerMode] = useState('existing')
-  const [property, setProperty] = useState<Selection | null>(() => row?.portfoy_id ? { id: row.portfoy_id, label: row.portfoy?.baslik ?? 'Seçili portföy' } : null)
+  const [property, setProperty] = useState<Selection | null>(() => row?.portfoy_id ? { id: row.portfoy_id, label: listingTitle(row.portfoy?.baslik ?? 'Seçili portföy') } : null)
   const [customer, setCustomer] = useState<Selection | null>(() => row ? { id: row.musteri_id, label: row.musteri?.ad_soyad ?? 'Seçili müşteri' } : null)
   const [propertySearch, setPropertySearch] = useState('')
   const [customerSearch, setCustomerSearch] = useState('')
   const [interest, setInterest] = useState(String(row?.ilgi ?? 3))
   const [outcome, setOutcome] = useState<Outcome>(row?.sonuc ?? 'dusunuyor')
   const [followUp, setFollowUp] = useState(() => row ? row.takip_tarihi ?? '' : day(2))
+  const { data: advisors, error: advisorError } = useQuery(api.advisors)
   const loadProperties = useCallback((offset: number) => api.properties({ search: propertySearch }, offset), [propertySearch])
   const loadCustomers = useCallback((offset: number) => api.customers({ search: customerSearch }, offset), [customerSearch])
 
@@ -92,10 +94,11 @@ function ShowingForm({ row }: { row?: Showing }) {
         <ChoiceGroup legend="Gösterilen yer" items={{ portfolio: 'Portföy', outside: 'Ofis dışı ev' }} selected={locationMode} choose={setLocationMode} />
         {locationMode === 'outside' ? <Field label="Ofis dışı adres" name="disaridan_adres" defaultValue={row?.disaridan_adres ?? ''} required /> :
           property ? <SelectionLabel selection={property} clear={() => setProperty(null)} /> : <>
+            {advisorError && <Notice error>{advisorError}</Notice>}
             <Search label="Portföy no, başlık veya mahalle ara" value={propertySearch} setValue={setPropertySearch} />
             <PagedList key={propertySearch} interactive load={loadProperties} empty="Portföy bulunamadı." render={item =>
-              <li key={item.id}><button type="button" onClick={() => setProperty({ id: item.id, label: item.baslik })}>
-                <strong>{item.baslik}</strong><span>{item.portfoy_no}{item.mahalle && ' · ' + item.mahalle}</span>
+              <li key={item.id}><button type="button" onClick={() => setProperty({ id: item.id, label: listingTitle(item.baslik) })}>
+                <PropertyCardContent row={item} advisor={propertyAdvisor(item, advisors)} />
               </button></li>
             } />
           </>}
