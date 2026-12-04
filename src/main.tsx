@@ -1,6 +1,6 @@
 import { StrictMode, useCallback, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import type { Session } from '@supabase/supabase-js'
 import * as api from './lib/api'
@@ -29,19 +29,16 @@ function UpdateBanner() {
   return <div className="update"><span role="status">Yeni sürüm hazır.</span><button className="secondary" onClick={() => void updateServiceWorker(true)}>Güncelle</button></div>
 }
 
-function AuthScreen({ recovery, completed }: { recovery: boolean; completed: () => void }) {
+function AuthScreen() {
   const [reset, setReset] = useState(false)
   const [sent, setSent] = useState(false)
   const save = useSave()
-  const heading = recovery ? 'Yeni şifre belirle' : reset ? 'Şifremi unuttum' : 'Giriş yap'
+  const heading = reset ? 'Şifremi unuttum' : 'Giriş yap'
   function submit(event: FormEvent<HTMLFormElement>) {
     const values = formValues(event)
     const password = String(new FormData(event.currentTarget).get('password') ?? '')
     void save.run(async () => {
-      if (recovery) {
-        await api.changePassword(password)
-        completed()
-      } else if (reset) {
+      if (reset) {
         await api.resetPassword(values.text('email'))
         setSent(true)
       } else {
@@ -57,14 +54,54 @@ function AuthScreen({ recovery, completed }: { recovery: boolean; completed: () 
         {!api.configured && <Notice error>Supabase bağlantısı yapılandırılmadı. Kurulum için README dosyasına bakın.</Notice>}
         {sent ? <Notice>Adres kayıtlıysa şifre yenileme e-postası gönderildi. Gelen kutunuzu kontrol edin.</Notice> :
           <form className="form" onSubmit={submit}>
-            {!recovery && <Field label="E-posta" name="email" type="email" autoComplete="username" required />}
-            {(!reset || recovery) && <Field label={recovery ? 'Yeni şifre' : 'Şifre'} name="password" type="password" autoComplete={recovery ? 'new-password' : 'current-password'} minLength={recovery ? 8 : undefined} required />}
+            <Field label="E-posta" name="email" type="email" autoComplete="username" required />
+            {!reset && <Field label="Şifre" name="password" type="password" autoComplete="current-password" required />}
             {save.error && <Notice error>{save.error}</Notice>}
-            <button className="primary" disabled={!api.configured || save.busy}>{save.busy ? 'İşlem sürüyor…' : reset ? 'Yenileme e-postası gönder' : recovery ? 'Şifreyi kaydet' : 'Giriş yap'}</button>
+            <button className="primary" disabled={!api.configured || save.busy}>{save.busy ? 'İşlem sürüyor…' : reset ? 'Yenileme e-postası gönder' : 'Giriş yap'}</button>
           </form>
         }
-        {!recovery && <button className="text-button" onClick={() => { setReset(!reset); setSent(false) }}>{reset ? 'Girişe dön' : 'Şifremi unuttum'}</button>}
+        <button className="text-button" onClick={() => { setReset(!reset); setSent(false) }}>{reset ? 'Girişe dön' : 'Şifremi unuttum'}</button>
         <Link className="text-button" to="/aydinlatma">KVKK aydınlatma metni</Link>
+      </main>
+    </div>
+  </div>
+}
+
+function PasswordSetup({ id, completed }: { id: string; completed: () => void }) {
+  const [load, setLoad] = useState(() => () => api.getProfile(id))
+  const { data: profile, error } = useQuery(load)
+  const save = useSave()
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const name = String(form.get('ad_soyad') ?? '').trim()
+    const password = String(form.get('password') ?? '')
+    void save.run(async () => {
+      if (!name) throw new Error('Adınızı ve soyadınızı girin.')
+      if (password.length < 8) throw new Error('Şifre en az 8 karakter olmalı.')
+      if (password !== form.get('confirmation')) throw new Error('Şifreler eşleşmiyor.')
+      await api.updateProfileName(name)
+      await api.changePassword(password)
+      completed()
+    })
+  }
+
+  return <div className="auth">
+    <div className="auth-card">
+      <div className="auth-brand"><Brand /></div>
+      <main className="auth-content">
+        <h1>Hoş geldin, şifreni belirle</h1>
+        {profile ? <form className="form" onSubmit={submit}>
+          <Field label="Ad soyad" name="ad_soyad" autoComplete="name" defaultValue={profile.ad_soyad} required />
+          <Field label="Yeni şifre" name="password" type="password" autoComplete="new-password" minLength={8} required />
+          <Field label="Yeni şifre tekrar" name="confirmation" type="password" autoComplete="new-password" minLength={8} required />
+          {save.error && <Notice error>{save.error}</Notice>}
+          <button className="primary" disabled={save.busy}>{save.busy ? 'Kaydediliyor…' : 'Kaydet ve devam et'}</button>
+        </form> : error ? <>
+          <Notice error>{error}</Notice>
+          <button className="secondary" onClick={() => setLoad(() => () => api.getProfile(id))}>Tekrar dene</button>
+        </> : <Notice>Hesap bilgileri yükleniyor…</Notice>}
       </main>
     </div>
   </div>
@@ -91,6 +128,7 @@ function Account({ id }: { id: string }) {
 }
 
 function Workspace({ profile }: { profile: Profile }) {
+  const location = useLocation()
   const save = useSave()
   const broker = profile.rol === 'broker'
   return <>
@@ -104,7 +142,10 @@ function Workspace({ profile }: { profile: Profile }) {
     <main className="content">
       {save.error && <Notice error>{save.error}</Notice>}
       <Routes>
-        <Route index element={<Today profile={profile} />} />
+        <Route index element={<>
+          {location.state?.passwordSetupCompleted && <Notice>iPhone'da Safari &gt; Paylaş &gt; Ana Ekrana Ekle ile uygulamayı kur</Notice>}
+          <Today profile={profile} />
+        </>} />
         <Route path="portfoyler" element={<Properties />} />
         <Route path="portfoyler/yeni" element={<PropertyPage profile={profile} />} />
         <Route path="portfoyler/:id" element={<PropertyPage profile={profile} />} />
@@ -139,32 +180,38 @@ function Workspace({ profile }: { profile: Profile }) {
   </>
 }
 
+const passwordSetupKey = 'kt-password-setup'
+
 function App() {
-  const [session, setSession] = useState<Session | null | undefined>()
-  const [recovery, setRecovery] = useState(() => sessionStorage.getItem('kt-recovery') === 'true')
-  useEffect(() => api.watchSession((nextSession, event) => {
-    if (event === 'PASSWORD_RECOVERY') {
-      sessionStorage.setItem('kt-recovery', 'true')
-      setRecovery(true)
-    }
-    if (event === 'SIGNED_OUT') {
+  const navigate = useNavigate()
+  const [auth, setAuth] = useState<{ session: Session | null; passwordSetup: boolean }>()
+  useEffect(() => api.watchSession((session, requiresPasswordSetup) => {
+    if (session && (requiresPasswordSetup || sessionStorage.getItem('kt-recovery') === 'true')) {
+      sessionStorage.setItem(passwordSetupKey, session.user.id)
       sessionStorage.removeItem('kt-recovery')
-      setRecovery(false)
     }
-    setSession(nextSession)
+    setAuth({
+      session,
+      passwordSetup: session !== null && sessionStorage.getItem(passwordSetupKey) === session.user.id,
+    })
   }), [])
+
+  const userId = auth?.session?.user.id
+  function completePasswordSetup() {
+    if (sessionStorage.getItem(passwordSetupKey) !== userId) return
+    sessionStorage.removeItem(passwordSetupKey)
+    navigate('/', { replace: true, state: { passwordSetupCompleted: true } })
+    setAuth(current => current && current.session?.user.id === userId ? { ...current, passwordSetup: false } : current)
+  }
 
   return <>
     <UpdateBanner />
-    <Routes>
-      <Route path="/aydinlatma" element={<Disclosure />} />
-      <Route path="*" element={session === undefined ? <main className="content"><Notice>Oturum kontrol ediliyor…</Notice></main> :
-        session && !recovery ? <Account key={session.user.id} id={session.user.id} /> :
-          <AuthScreen key={String(Boolean(session && recovery))} recovery={Boolean(session && recovery)} completed={() => {
-            sessionStorage.removeItem('kt-recovery')
-            setRecovery(false)
-          }} />} />
-    </Routes>
+    {!auth ? <main className="content"><Notice>Oturum kontrol ediliyor…</Notice></main> :
+      userId && auth.passwordSetup ? <PasswordSetup key={userId} id={userId} completed={completePasswordSetup} /> :
+        <Routes>
+          <Route path="/aydinlatma" element={<Disclosure />} />
+          <Route path="*" element={userId ? <Account key={userId} id={userId} /> : <AuthScreen />} />
+        </Routes>}
   </>
 }
 

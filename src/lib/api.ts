@@ -5,6 +5,10 @@ import { day, phoneDigits, requiredPhone, searchable } from './format'
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY
 export const configured = Boolean(url && key)
+// Supabase clears the hash when it consumes the email link.
+const authHash = new URLSearchParams(window.location.hash.slice(1))
+const authLinkType = authHash.get('type')
+let setupAccessToken = authLinkType === 'invite' || authLinkType === 'recovery' ? authHash.get('access_token') : null
 const supabase = createClient(url || 'https://example.invalid', key || 'unconfigured')
 export const pageSize = 50
 const propertyColumns = 'id,portfoy_no,baslik,kategori,islem_tipi,mahalle,adres,ada_parsel,fiyat,m2,oda_sayisi,ilan_linki,sorumlu_id,durum,notlar,sahibinden_ilanlar(kapak_yolu,danisman_adi)'
@@ -20,8 +24,14 @@ function requiredRow<T>(data: T | null, error: { code?: string } | null, message
   return data
 }
 
-export function watchSession(callback: (session: Session | null, event: string) => void) {
-  const { data } = supabase.auth.onAuthStateChange((event, session) => callback(session, event))
+export function watchSession(callback: (session: Session | null, requiresPasswordSetup: boolean) => void) {
+  const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    const requiresPasswordSetup = session !== null && (
+      event === 'PASSWORD_RECOVERY' || session.access_token === setupAccessToken
+    )
+    if (requiresPasswordSetup || event === 'INITIAL_SESSION') setupAccessToken = null
+    callback(session, requiresPasswordSetup)
+  })
   return () => data.subscription.unsubscribe()
 }
 
@@ -44,6 +54,11 @@ export async function resetPassword(email: string) {
 export async function changePassword(password: string) {
   const { error } = await supabase.auth.updateUser({ password })
   result(null, error, 'Şifre değiştirilemedi. En az 8 karakterli yeni bir şifre deneyin.')
+}
+
+export async function updateProfileName(name: string) {
+  const { error } = await supabase.rpc('profil_adimi_guncelle', { yeni_ad: name })
+  result(null, error, 'Ad soyad kaydedilemedi. Lütfen tekrar deneyin.')
 }
 
 export async function getProfile(id: string) {

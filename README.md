@@ -43,13 +43,27 @@ Türkiye’de `*.pages.dev` adreslerine TFF kararı nedeniyle erişim engeli uyg
 3. Ana ekrandaki **KT Takip** simgesinden uygulamayı açın ve e-posta ile şifrenizi girin. Sonraki açılışlarda oturum korunur. Gösterim kaydetmek ve ofis kayıtlarını görmek için internet bağlantısı gerekir.
 4. Uygulamada **Yeni sürüm hazır** uyarısı görünürse, açık formu kaydedip **Güncelle**’ye dokunun.
 
-## 5. Danışmanları ekleyin ve erişimi doğrulayın
+## 5. Danışman ekleme
 
-1. Supabase’de **Authentication → Users → Add user → Create new user** ile danışmanları tek tek ekleyin. En fazla 10 danışman kullanılır. Adresleri doğrulanmış olarak işaretleyin ve başlangıç şifrelerini ilgili kişilerle güvenli biçimde paylaşın. Yeni hesapların rolü otomatik olarak `danisman` olur.
-2. İki deneme danışmanı oluşturun. Danışman A ile giriş yapın, bir deneme portföyü ve müşteri oluşturun. Portföye bir mal sahibi adı yazın. Sonra **Gösterim+** ile müşteriyi o portföye bağlayın. Gösterimin Bugün’de, müşteri detayında ve portföy geçmişinde göründüğünü kontrol edin.
-3. Çıkış yapıp danışman B ile giriş yapın. A’nın portföyü listede görünür. Mal sahibi bilgisi, düzenleme düğmesi ve A’nın gösterimi görünmez. A’nın müşterisini müşteri listesinde arayın ve müşterinin detay adresini doğrudan açmayı deneyin. Her iki durumda da müşteri bilgisi görünmemelidir.
-4. B ile yeni müşteri eklerken A’nın deneme telefonunu girin. Telefon sahibinin bağlı olduğu danışmanın adını içeren uyarıyı görmelisiniz. Müşteri detayları gizli kalmalıdır.
-5. Broker ile giriş yapın. Müşterinin ve gösterimin göründüğünü, portföy detayında mal sahibi bilgisinin açıldığını kontrol edin. Deneme kayıtlarını broker hesabıyla silebilirsiniz.
+1. Supabase **SQL Editor** üzerinden [0004_profil_ad.sql](supabase/migrations/0004_profil_ad.sql) dosyasını bir kez çalıştırın.
+2. Supabase panelinde **Authentication → Users → Add user → Send invitation** yolunu izleyin. Danışmanın e-posta adresini girip daveti gönderin. Yeni hesabın rolü otomatik olarak `danisman` olur. Ofiste en fazla 10 danışman kullanılır.
+3. Broker isterse daveti gönderdikten sonra **SQL Editor** üzerinden danışmanın adını önceden girebilir. Örnekteki adı ve e-posta adresini değiştirin.
+
+   ```sql
+   update public.profiles
+   set ad_soyad = 'Ad Soyad'
+   where email = 'danisman@ornek.com'
+     and rol = 'danisman';
+   ```
+
+4. Danışman e-postadaki bağlantıyı açar, ad soyadını onaylar veya düzeltir ve en az 8 karakterli bir şifreyi iki kez girer. Kaydettikten sonra **Bugün** ekranında iPhone kurulum bilgisini görür.
+
+### Danışman erişimini doğrulayın
+
+1. İki deneme danışmanı oluşturun. Danışman A ile giriş yapın, bir deneme portföyü ve müşteri oluşturun. Portföye bir mal sahibi adı yazın. Sonra **Gösterim+** ile müşteriyi o portföye bağlayın. Gösterimin Bugün’de, müşteri detayında ve portföy geçmişinde göründüğünü kontrol edin.
+2. Çıkış yapıp danışman B ile giriş yapın. A’nın portföyü listede görünür. Mal sahibi bilgisi, düzenleme düğmesi ve A’nın gösterimi görünmez. A’nın müşterisini müşteri listesinde arayın ve müşterinin detay adresini doğrudan açmayı deneyin. Her iki durumda da müşteri bilgisi görünmemelidir.
+3. B ile yeni müşteri eklerken A’nın deneme telefonunu girin. Telefon sahibinin bağlı olduğu danışmanın adını içeren uyarıyı görmelisiniz. Müşteri detayları gizli kalmalıdır.
+4. Broker ile giriş yapın. Müşterinin ve gösterimin göründüğünü, portföy detayında mal sahibi bilgisinin açıldığını kontrol edin. Deneme kayıtlarını broker hesabıyla silebilirsiniz.
 
 ## 6. KVKK metnini tamamlayın
 
