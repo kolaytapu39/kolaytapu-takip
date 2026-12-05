@@ -52,7 +52,7 @@ export async function resetPassword(email: string) {
 }
 
 export async function changePassword(password: string) {
-  const { error } = await supabase.auth.updateUser({ password })
+  const { error } = await supabase.auth.updateUser({ password, data: { sifre_degisti: true } })
   result(null, error, 'Şifre değiştirilemedi. En az 8 karakterli yeni bir şifre deneyin.')
 }
 

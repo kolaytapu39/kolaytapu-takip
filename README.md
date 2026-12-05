@@ -46,17 +46,9 @@ Türkiye’de `*.pages.dev` adreslerine TFF kararı nedeniyle erişim engeli uyg
 ## 5. Danışman ekleme
 
 1. Supabase **SQL Editor** üzerinden [0004_profil_ad.sql](supabase/migrations/0004_profil_ad.sql) dosyasını bir kez çalıştırın.
-2. Supabase panelinde **Authentication → Users → Add user → Send invitation** yolunu izleyin. Danışmanın e-posta adresini girip daveti gönderin. Yeni hesabın rolü otomatik olarak `danisman` olur. Ofiste en fazla 10 danışman kullanılır.
-3. Broker isterse daveti gönderdikten sonra **SQL Editor** üzerinden danışmanın adını önceden girebilir. Örnekteki adı ve e-posta adresini değiştirin.
-
-   ```sql
-   update public.profiles
-   set ad_soyad = 'Ad Soyad'
-   where email = 'danisman@ornek.com'
-     and rol = 'danisman';
-   ```
-
-4. Danışman e-postadaki bağlantıyı açar, ad soyadını onaylar veya düzeltir ve en az 8 karakterli bir şifreyi iki kez girer. Kaydettikten sonra **Bugün** ekranında iPhone kurulum bilgisini görür.
+2. Broker, Supabase panelinde **Authentication → Users → Add user → Create new user** yolunu izler. Danışmanın e-posta adresini ve geçici şifresini girer, **Auto Confirm User** seçeneğini işaretler ve hesabı oluşturur. Yeni hesabın rolü otomatik olarak `danisman` olur. Bu işlem için e-posta servisi gerekmez.
+3. Broker geçici şifreyi danışmana güvenli bir kanaldan iletir. Danışman uygulamaya e-posta adresi ve geçici şifresiyle giriş yapar.
+4. Danışman **İlk giriş: kendi şifreni belirle** ekranında ad soyadını kontrol eder ve en az 8 karakterli yeni şifresini iki kez girer. Kaydettikten sonra **Bugün** ekranı açılır. Daha sonra **Ayarlar** sayfasından ad soyadını ve şifresini değiştirebilir.
 
 ### Danışman erişimini doğrulayın
 
