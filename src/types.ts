@@ -134,3 +134,76 @@ export interface SahibindenImportResult {
   pasife_alinan: number
   danismansiz: Pick<SahibindenListing, 'id' | 'baslik'>[]
 }
+
+export interface LandDealRecord {
+  id: string
+  danisman_id: string
+  danisman_adi: string
+  benim: boolean
+  created_at: string
+  updated_at: string
+  created_by: string | null
+  kaynak: string | null
+  talepler: string | null
+}
+
+export interface LandDealPlot extends LandDealRecord {
+  mahalle: string
+  ada: string | null
+  parsel: string | null
+  arsa_m2: number | null
+  imar_durumu: string | null
+  kat_adedi: number | null
+  emsal: number | null
+  taks: number | null
+  taban_oturumu_m2: number | null
+  normal_kat_m2: number | null
+  toplam_insaat_m2: number | null
+  sahibe_oran: number | null
+  sahip_ad: string
+  durum: 'aktif' | 'gorusmede' | 'anlasildi' | 'pasif'
+}
+
+export interface LandDealContractor extends LandDealRecord {
+  ad_soyad: string
+  firma: string | null
+  aranan_bolgeler: string | null
+  min_m2: number | null
+  max_m2: number | null
+  max_sahibe_oran: number | null
+  tercih_kat_adedi: string | null
+  durum: 'aktif' | 'pasif'
+}
+
+export interface LandDealRecords {
+  arsalar: LandDealPlot
+  muteahhitler: LandDealContractor
+}
+
+export type LandDealKind = keyof LandDealRecords
+export type LandDealPrivate = { telefon: string | null; notlar: string | null }
+export type LandDealInput<K extends LandDealKind> = Omit<LandDealRecords[K], keyof LandDealRecord>
+  & Pick<LandDealRecord, 'kaynak' | 'talepler' | 'danisman_id'> & { notlar: string | null }
+
+export interface LandDealPresentationInput {
+  arsa_id: string
+  muteahhit_id: string
+  tarih: string
+  sonuc: 'sunuldu' | 'ilgilendi' | 'teklif_verdi' | 'reddetti' | 'anlasildi'
+  teklif_oran: number | null
+  notlar: string | null
+}
+
+export interface LandDealPresentation extends LandDealPresentationInput {
+  id: string
+  danisman_id: string
+  danisman_adi: string
+  created_at: string
+  updated_at: string
+  created_by: string | null
+  mahalle: string
+  ada: string | null
+  parsel: string | null
+  muteahhit_adi: string
+  firma: string | null
+}

@@ -8,6 +8,7 @@ import { Field, formValues, Notice, useQuery, useSave } from './components'
 import { CustomerPage, Customers, Properties, PropertyPage } from './records'
 import { ShowingPage, Today } from './showings'
 import { SahibindenImportPage, SahibindenListingPage, SahibindenListings } from './sahibinden'
+import { LandDealPage, LandDeals } from './land-deals'
 import type { Profile } from './types'
 import './style.css'
 
@@ -17,7 +18,44 @@ const tabs = [
   { to: '/musteriler', label: 'Müşteriler', icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M17 15a4 4 0 0 1 5 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M16 3a4 4 0 0 1 0 8' },
   { to: '/portfoyler', label: 'Portföyler', icon: 'M3 10l9-7 9 7v10H3z M9 20v-7h6v7' },
   { to: '/ilanlar', label: 'İlanlar', icon: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5' },
+  { to: '/kat-karsiligi', label: 'Kat Karşılığı', icon: 'M3 21h18 M5 21V8l7-5 7 5v13 M9 21v-6h6v6 M9 10h6' },
 ]
+
+function TabIcon({ path }: { path: string }) {
+  return <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.75"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
+}
+
+function BottomNav() {
+  const location = useLocation()
+  const [open, setOpen] = useState(false)
+  const primary = tabs.slice(0, 4)
+  const extra = tabs.slice(4)
+  const active = extra.some(tab => location.pathname.startsWith(tab.to))
+  const link = ({ to, label, icon }: typeof tabs[number], className?: string) =>
+    <NavLink key={to} to={to} end={to === '/'} className={className} onClick={() => setOpen(false)}>
+      <TabIcon path={icon} />{label}
+    </NavLink>
+
+  return <nav className="tabbar" aria-label="Ana menü" onKeyDown={event => {
+    if (event.key === 'Escape' && open) {
+      setOpen(false)
+      event.currentTarget.querySelector<HTMLButtonElement>('.tabbar-more-button')?.focus()
+    }
+  }}>
+    <div>
+      {primary.map(tab => link(tab))}
+      {extra.map(tab => link(tab, 'tabbar-desktop-link'))}
+      <div className="tabbar-more">
+        <button className={'tabbar-more-button' + (active ? ' active' : '')} type="button" aria-expanded={open}
+          aria-controls="tabbar-overflow" onClick={() => setOpen(!open)}>
+          <TabIcon path="M4 12h.01 M12 12h.01 M20 12h.01" />Diğer
+        </button>
+        <div id="tabbar-overflow" className="tabbar-overflow" hidden={!open}>{extra.map(tab => link(tab))}</div>
+      </div>
+    </div>
+  </nav>
+}
 
 function Brand() {
   return <div className="brand"><img src={import.meta.env.BASE_URL + 'icons/icon-180.png'} alt="" width="40" height="40" />Kolay Tapu <span>Takip</span></div>
@@ -235,6 +273,12 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="musteriler/:id/duzenle" element={<CustomerPage edit profile={profile} />} />
         <Route path="gosterim/yeni" element={<ShowingPage profile={profile} />} />
         <Route path="gosterim/:id" element={<ShowingPage profile={profile} />} />
+        <Route path="kat-karsiligi" element={<LandDeals profile={profile} />} />
+        {(['arsalar', 'muteahhitler'] as const).flatMap(kind => [
+          <Route key={kind + '-new'} path={`kat-karsiligi/${kind}/yeni`} element={<LandDealPage key={kind} kind={kind} profile={profile} />} />,
+          <Route key={kind} path={`kat-karsiligi/${kind}/:id`} element={<LandDealPage kind={kind} profile={profile} />} />,
+          <Route key={kind + '-edit'} path={`kat-karsiligi/${kind}/:id/duzenle`} element={<LandDealPage kind={kind} profile={profile} edit />} />,
+        ])}
         <Route path="ilanlar" element={<SahibindenListings />} />
         <Route path="ilanlar/:id" element={<SahibindenListingPage broker={broker} />} />
         <Route path="ayarlar" element={<Settings profile={profile} nameChanged={nameChanged} />} />
@@ -242,14 +286,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </main>
-    <nav className="tabbar" aria-label="Ana menü">
-      <div>{tabs.map(({ to, label, icon }) =>
-        <NavLink key={to} to={to} end={to === '/'}>
-          <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg>
-          {label}
-        </NavLink>,
-      )}</div>
-    </nav>
+    <BottomNav key={location.pathname} />
   </>
 }
 
