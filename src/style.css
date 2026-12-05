@@ -110,3 +110,17 @@ legend { @apply mb-2 font-semibold; }
 .property-cover-large .property-cover-placeholder { font-size: 4rem; }
 .property-advisor { @apply inline-block rounded-full bg-yellow-100 px-2.5 py-1 text-xs font-semibold text-coal; }
 .property-summary { @apply mt-3 flex flex-wrap items-center gap-3 text-xl; }
+
+.customer-tabs { @apply mb-4 flex flex-wrap gap-2; }
+.office-budget-filter { @apply min-w-0 sm:col-span-2; }
+.office-budget-filter label:first-of-type { @apply col-span-1; }
+.customer-badge { @apply rounded-full bg-neutral-100 px-2 py-1 text-xs font-semibold text-neutral-800; }
+.customer-badge[data-interest="sicak"] { @apply bg-red-100 text-red-900; }
+.customer-badge[data-interest="ilik"] { @apply bg-amber-100 text-amber-900; }
+.customer-badge[data-interest="soguk"] { @apply bg-blue-100 text-blue-900; }
+.office-customer-summary > summary { @apply relative cursor-pointer pr-10; }
+.office-customer-summary > summary::-webkit-details-marker { display: none; }
+.office-summary-toggle { @apply absolute right-4 top-4 text-neutral-600; }
+.office-summary-toggle::before { content: '+'; }
+.office-customer-summary[open] .office-summary-toggle::before { content: '−'; }
+.office-summary-body { @apply grid gap-1 px-4 py-2; }
