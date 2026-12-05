@@ -229,7 +229,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="portfoyler/yeni" element={<PropertyPage profile={profile} />} />
         <Route path="portfoyler/:id" element={<PropertyPage profile={profile} />} />
         <Route path="portfoyler/:id/duzenle" element={<PropertyPage edit profile={profile} />} />
-        <Route path="musteriler" element={<Customers />} />
+        <Route path="musteriler" element={<Customers profile={profile} />} />
         <Route path="musteriler/yeni" element={<CustomerPage profile={profile} />} />
         <Route path="musteriler/:id" element={<CustomerPage profile={profile} />} />
         <Route path="musteriler/:id/duzenle" element={<CustomerPage edit profile={profile} />} />

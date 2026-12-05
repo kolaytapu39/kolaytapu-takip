@@ -1,5 +1,5 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import * as api from './lib/api'
 import {
   categories, customerOperations, customerStatuses, displayDate, interests, listingTitle, money, phoneMask,
@@ -7,6 +7,7 @@ import {
 } from './lib/format'
 import { Details, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, Select, ShowingRow, useQuery, useSave } from './components'
 import { PropertyAdvisorBadge, PropertyCardContent, PropertyCover, PropertyPrice, propertyAdvisor } from './property-card'
+import { MatchingCustomers, OfficeCustomers } from './office-customers'
 import type { Customer, Filters, Profile, Property, PropertyOwner } from './types'
 
 function useFilters() {
@@ -46,11 +47,25 @@ export function Properties() {
   </>
 }
 
-export function Customers() {
-  const { filters, change, select } = useFilters()
-  const load = useCallback((offset: number) => api.customers(filters, offset), [filters])
+export function Customers({ profile }: { profile: Profile }) {
+  const [params] = useSearchParams()
+  const office = params.get('sekme') === 'ofis'
   return <>
     <Heading title="Müşteriler"><Link className="primary" to="/musteriler/yeni">Müşteri ekle</Link></Heading>
+    <nav className="customer-tabs" aria-label="Müşteri listeleri">
+      <Link className={office ? 'secondary' : 'primary'} aria-current={office ? undefined : 'page'}
+        to="/musteriler">Müşterilerim</Link>
+      <Link className={office ? 'primary' : 'secondary'} aria-current={office ? 'page' : undefined}
+        to="/musteriler?sekme=ofis">Ofis Müşterileri</Link>
+    </nav>
+    {office ? <OfficeCustomers broker={profile.rol === 'broker'} /> : <MyCustomers advisor={profile.id} />}
+  </>
+}
+
+function MyCustomers({ advisor }: { advisor: string }) {
+  const { filters, change, select } = useFilters()
+  const load = useCallback((offset: number) => api.customers({ ...filters, advisor }, offset), [filters, advisor])
+  return <>
     <div className="panel filters">
       <Search label="Ad veya telefon ara" value={filters.search ?? ''} setValue={change('search')} />
       <Select label="Sıcaklık" options={{ '': 'Tümü', ...interests }} onChange={select('interest')} />
@@ -103,6 +118,7 @@ function PropertyRecord({ id, edit, profile }: { id: string; edit: boolean; prof
         ['Mal sahibi', owner?.mal_sahibi_ad], ['Mal sahibi telefonu', owner?.mal_sahibi_tel ? phoneMask(owner.mal_sahibi_tel) : null], ['Notlar', row.notlar],
       ]} />
     </section>
+    <MatchingCustomers property={row} broker={profile.rol === 'broker'} />
     <section><h2>Gösterim geçmişi</h2>
       <PagedList load={history} countLabel="gösterim" empty="Bu portföy için henüz gösterim kaydı yok." render={showing =>
         <ShowingRow key={showing.id} showing={showing} context="property" />} />

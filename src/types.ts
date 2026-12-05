@@ -58,6 +58,15 @@ export interface Customer {
   notlar: string | null
 }
 
+export interface OfficeCustomer extends Pick<Customer,
+  'id' | 'ad_soyad' | 'aradigi' | 'islem_tipi' | 'butce_min' | 'butce_max' |
+  'bolge_tercihi' | 'oda_tercihi' | 'sicaklik' | 'durum' | 'danisman_id'
+> {
+  danisman_adi: string
+  benim: boolean
+  created_at: string
+}
+
 export interface ShowingInput {
   tarih: string
   portfoy_id: string | null

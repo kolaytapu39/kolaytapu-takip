@@ -1,5 +1,5 @@
 import { createClient, type Session } from '@supabase/supabase-js'
-import type { Customer, Filters, Profile, Property, PropertyOwner, PropertyWithListing, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput } from '../types'
+import type { Customer, Filters, OfficeCustomer, Profile, Property, PropertyOwner, PropertyWithListing, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput } from '../types'
 import { day, phoneDigits, requiredPhone, searchable } from './format'
 
 const url = import.meta.env.VITE_SUPABASE_URL
@@ -116,6 +116,23 @@ export function customers(filters: Filters, offset: number) {
       .order('id').range(from, from + pageSize - 1).returns<Customer[]>()
     return result(data ?? [], error, 'Müşteriler yüklenemedi.')
   })
+}
+
+export async function officeCustomers(property?: Pick<Property, 'kategori' | 'islem_tipi'>) {
+  const rows: OfficeCustomer[] = []
+  for (let offset = 0; ; offset += pageSize) {
+    let query = supabase.rpc('ofis_musterileri')
+    if (property) {
+      query = query.eq('durum', 'aktif').eq('aradigi', property.kategori)
+        .eq('islem_tipi', property.islem_tipi === 'satilik' ? 'satin_alma' : 'kiralama')
+    }
+    const { data, error } = await query.order('created_at', { ascending: false }).order('id')
+      .range(offset, offset + pageSize - 1)
+    if (error || !Array.isArray(data)) throw new Error('Ofis müşterileri yüklenemedi.')
+    const page = data as OfficeCustomer[]
+    rows.push(...page)
+    if (page.length < pageSize) return rows
+  }
 }
 
 export async function getProperty(id: string) {
