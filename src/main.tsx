@@ -67,23 +67,37 @@ function AuthScreen() {
   </div>
 }
 
-function PasswordSetup({ id, completed }: { id: string; completed: () => void }) {
-  const [load, setLoad] = useState(() => () => api.getProfile(id))
-  const { data: profile, error } = useQuery(load)
+function PasswordFields() {
+  return <>
+    <Field label="Yeni şifre" name="password" type="password" autoComplete="new-password" minLength={8} required />
+    <Field label="Yeni şifre tekrar" name="confirmation" type="password" autoComplete="new-password" minLength={8} required />
+  </>
+}
+
+function validatedPassword(form: FormData) {
+  const password = String(form.get('password') ?? '')
+  if (password.length < 8) throw new Error('Şifre en az 8 karakter olmalı.')
+  if (password !== form.get('confirmation')) throw new Error('Şifreler eşleşmiyor.')
+  return password
+}
+
+function PasswordSetup({ profile, recovery, completed }: {
+  profile: Profile
+  recovery: boolean
+  completed: (name: string) => void
+}) {
   const save = useSave()
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const name = String(form.get('ad_soyad') ?? '').trim()
-    const password = String(form.get('password') ?? '')
     void save.run(async () => {
       if (!name) throw new Error('Adınızı ve soyadınızı girin.')
-      if (password.length < 8) throw new Error('Şifre en az 8 karakter olmalı.')
-      if (password !== form.get('confirmation')) throw new Error('Şifreler eşleşmiyor.')
-      await api.updateProfileName(name)
+      const password = validatedPassword(form)
+      if (name !== profile.ad_soyad) await api.updateProfileName(name)
       await api.changePassword(password)
-      completed()
+      completed(name)
     })
   }
 
@@ -91,20 +105,72 @@ function PasswordSetup({ id, completed }: { id: string; completed: () => void })
     <div className="auth-card">
       <div className="auth-brand"><Brand /></div>
       <main className="auth-content">
-        <h1>Hoş geldin, şifreni belirle</h1>
-        {profile ? <form className="form" onSubmit={submit}>
+        <h1>{recovery ? 'Yeni şifreni belirle' : 'İlk giriş: kendi şifreni belirle'}</h1>
+        <form className="form" onSubmit={submit}>
           <Field label="Ad soyad" name="ad_soyad" autoComplete="name" defaultValue={profile.ad_soyad} required />
-          <Field label="Yeni şifre" name="password" type="password" autoComplete="new-password" minLength={8} required />
-          <Field label="Yeni şifre tekrar" name="confirmation" type="password" autoComplete="new-password" minLength={8} required />
+          <PasswordFields />
           {save.error && <Notice error>{save.error}</Notice>}
-          <button className="primary" disabled={save.busy}>{save.busy ? 'Kaydediliyor…' : 'Kaydet ve devam et'}</button>
-        </form> : error ? <>
-          <Notice error>{error}</Notice>
-          <button className="secondary" onClick={() => setLoad(() => () => api.getProfile(id))}>Tekrar dene</button>
-        </> : <Notice>Hesap bilgileri yükleniyor…</Notice>}
+          <button className="primary" disabled={save.busy}>Kaydet ve devam et</button>
+        </form>
+        <button className="text-button" onClick={() => void save.run(api.signOut)} disabled={save.busy}>Çıkış yap</button>
       </main>
     </div>
   </div>
+}
+
+function Settings({ profile, nameChanged }: { profile: Profile; nameChanged: (name: string) => void }) {
+  const nameSave = useSave()
+  const passwordSave = useSave()
+  const [nameSaved, setNameSaved] = useState(false)
+  const [passwordSaved, setPasswordSaved] = useState(false)
+
+  function submitName(event: FormEvent<HTMLFormElement>) {
+    const name = formValues(event).text('ad_soyad')
+    setNameSaved(false)
+    void nameSave.run(async () => {
+      if (!name) throw new Error('Adınızı ve soyadınızı girin.')
+      await api.updateProfileName(name)
+      nameChanged(name)
+      setNameSaved(true)
+    })
+  }
+
+  function submitPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = new FormData(form)
+    setPasswordSaved(false)
+    void passwordSave.run(async () => {
+      await api.changePassword(validatedPassword(values))
+      form.reset()
+      setPasswordSaved(true)
+    })
+  }
+
+  return <>
+    <div className="page-heading"><h1>Ayarlar</h1></div>
+    <div className="form">
+      <form className="panel form" onSubmit={submitName}>
+        <h2>Profilim</h2>
+        <p>{profile.email}</p>
+        <Field label="Ad soyad" name="ad_soyad" autoComplete="name" defaultValue={profile.ad_soyad}
+          required disabled={nameSave.busy} onChange={() => setNameSaved(false)} />
+        {nameSave.error && <Notice error>{nameSave.error}</Notice>}
+        {nameSaved && <Notice>Ad soyad güncellendi.</Notice>}
+        <button className="primary" disabled={nameSave.busy}>Ad soyadı kaydet</button>
+      </form>
+      <form className="panel form" onSubmit={submitPassword} onChange={() => setPasswordSaved(false)}>
+        <h2>Şifremi değiştir</h2>
+        <fieldset className="form" disabled={passwordSave.busy}>
+          <PasswordFields />
+        </fieldset>
+        {passwordSave.error && <Notice error>{passwordSave.error}</Notice>}
+        {passwordSaved && <Notice>Şifreniz değiştirildi.</Notice>}
+        <button className="primary" disabled={passwordSave.busy}>Şifreyi kaydet</button>
+      </form>
+      {profile.rol === 'broker' && <Link className="secondary justify-self-start" to="/ayarlar/sahibinden">Sahibinden'den İçe Aktar</Link>}
+    </div>
+  </>
 }
 
 function Disclosure() {
@@ -115,7 +181,13 @@ function Disclosure() {
   </main></div>
 }
 
-function Account({ id }: { id: string }) {
+function Account({ session, recovery, completed }: {
+  session: Session
+  recovery: boolean
+  completed: () => void
+}) {
+  const id = session.user.id
+  const [savedName, setSavedName] = useState<string>()
   const load = useCallback(() => api.getProfile(id), [id])
   const { data, error } = useQuery(load)
   const save = useSave()
@@ -124,10 +196,17 @@ function Account({ id }: { id: string }) {
     {(error || data) && <button className="secondary" onClick={() => void save.run(api.signOut)} disabled={save.busy}>Çıkış yap</button>}
     {save.error && <Notice error>{save.error}</Notice>}
   </main>
-  return <Workspace profile={data} />
+  const profile = { ...data, ad_soyad: savedName ?? data.ad_soyad }
+  if (recovery || (profile.rol !== 'broker' && session.user.user_metadata.sifre_degisti !== true)) {
+    return <PasswordSetup profile={profile} recovery={recovery} completed={name => {
+      setSavedName(name)
+      completed()
+    }} />
+  }
+  return <Workspace profile={profile} nameChanged={setSavedName} />
 }
 
-function Workspace({ profile }: { profile: Profile }) {
+function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (name: string) => void }) {
   const location = useLocation()
   const save = useSave()
   const broker = profile.rol === 'broker'
@@ -158,13 +237,7 @@ function Workspace({ profile }: { profile: Profile }) {
         <Route path="gosterim/:id" element={<ShowingPage profile={profile} />} />
         <Route path="ilanlar" element={<SahibindenListings />} />
         <Route path="ilanlar/:id" element={<SahibindenListingPage broker={broker} />} />
-        <Route path="ayarlar" element={<>
-          <div className="page-heading"><h1>Ayarlar</h1></div>
-          <div className="panel form">
-            <p>{profile.ad_soyad} · {profile.email}</p>
-            {broker && <Link className="secondary justify-self-start" to="/ayarlar/sahibinden">Sahibinden'den İçe Aktar</Link>}
-          </div>
-        </>} />
+        <Route path="ayarlar" element={<Settings profile={profile} nameChanged={nameChanged} />} />
         {broker && <Route path="ayarlar/sahibinden" element={<SahibindenImportPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
@@ -196,22 +269,22 @@ function App() {
     })
   }), [])
 
-  const userId = auth?.session?.user.id
+  const session = auth?.session
   function completePasswordSetup() {
-    if (sessionStorage.getItem(passwordSetupKey) !== userId) return
     sessionStorage.removeItem(passwordSetupKey)
     navigate('/', { replace: true, state: { passwordSetupCompleted: true } })
-    setAuth(current => current && current.session?.user.id === userId ? { ...current, passwordSetup: false } : current)
+    setAuth(current => current && current.session?.user.id === session?.user.id ? { ...current, passwordSetup: false } : current)
   }
 
   return <>
     <UpdateBanner />
     {!auth ? <main className="content"><Notice>Oturum kontrol ediliyor…</Notice></main> :
-      userId && auth.passwordSetup ? <PasswordSetup key={userId} id={userId} completed={completePasswordSetup} /> :
-        <Routes>
-          <Route path="/aydinlatma" element={<Disclosure />} />
-          <Route path="*" element={userId ? <Account key={userId} id={userId} /> : <AuthScreen />} />
-        </Routes>}
+      <Routes>
+        <Route path="/aydinlatma" element={<Disclosure />} />
+        <Route path="*" element={session
+          ? <Account key={session.user.id} session={session} recovery={auth.passwordSetup} completed={completePasswordSetup} />
+          : <AuthScreen />} />
+      </Routes>}
   </>
 }
 
