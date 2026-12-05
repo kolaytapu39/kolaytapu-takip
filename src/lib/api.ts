@@ -1,4 +1,5 @@
 import { createClient, type Session } from '@supabase/supabase-js'
+import type { LandDealInput, LandDealKind, LandDealPresentation, LandDealPresentationInput, LandDealPrivate, LandDealRecords } from '../types'
 import type { Customer, Filters, OfficeCustomer, Profile, Property, PropertyOwner, PropertyWithListing, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput } from '../types'
 import { day, phoneDigits, requiredPhone, searchable } from './format'
 
@@ -276,4 +277,62 @@ export async function uploadSahibindenCover(path: string, cover: Blob) {
 export async function importSahibindenListings(listings: SahibindenImportRow[]) {
   const { data, error } = await supabase.rpc('sahibinden_ice_aktar', { ilanlar: listings })
   return requiredRow(data as SahibindenImportResult | null, error, 'İlanlar içe aktarılamadı. Lütfen tekrar deneyin.')
+}
+
+const dealPhoneColumn = { arsalar: 'sahip_tel', muteahhitler: 'telefon' } as const
+
+export async function landDealRecords<K extends LandDealKind>(kind: K, owner?: Profile): Promise<LandDealRecords[K][]> {
+  const rows: LandDealRecords[K][] = []
+  for (let offset = 0; ; offset += pageSize) {
+    const table = 'kk_' + kind
+    // Own records use the same RLS-protected table access as customers.
+    const base = owner
+      ? supabase.from(table).select('*').eq('danisman_id', owner.id)
+      : supabase.rpc(table + '_ofis')
+    const { data, error } = await base.order('created_at', { ascending: false }).order('id')
+      .range(offset, offset + pageSize - 1)
+    if (error || !Array.isArray(data)) throw new Error('Kat karşılığı kayıtları yüklenemedi.')
+    const page = data as LandDealRecords[K][]
+    rows.push(...(owner ? page.map(row => ({ ...row, danisman_adi: owner.ad_soyad, benim: true })) : page))
+    if (page.length < pageSize) return rows
+  }
+}
+
+export async function landDealRecord<K extends LandDealKind>(kind: K, id: string, profile: Profile) {
+  const { data, error } = await supabase.rpc('kk_' + kind + '_ofis').eq('id', id).maybeSingle<LandDealRecords[K]>()
+  const row = requiredRow(data, error, 'Kat karşılığı kaydı bulunamadı.')
+  if (!row.benim && profile.rol !== 'broker') return { row, contact: null }
+
+  const phone = dealPhoneColumn[kind]
+  const { data: contact, error: contactError } = await supabase.from('kk_' + kind)
+    .select(`telefon:${phone},notlar`).eq('id', id).maybeSingle<LandDealPrivate>()
+  return { row, contact: result(contact, contactError, 'İletişim bilgileri yüklenemedi.') }
+}
+
+export async function saveLandDeal<K extends LandDealKind>(kind: K, input: LandDealInput<K>, phone: string | null, id?: string) {
+  const table = supabase.from('kk_' + kind)
+  const payload = { ...input, [dealPhoneColumn[kind]]: phone ? requiredPhone(phone) : null }
+  const query = id ? table.update(payload).eq('id', id) : table.insert(payload)
+  const { data, error } = await query.select('id').single<{ id: string }>()
+  return requiredRow(data, error, 'Kat karşılığı kaydı kaydedilemedi.')
+}
+
+export async function landDealPresentations(offset: number, arsa?: string, muteahhit?: string) {
+  const { data, error } = await supabase.rpc('kk_sunumlar_ofis', { p_arsa: arsa, p_muteahhit: muteahhit })
+    .order('tarih', { ascending: false }).order('created_at', { ascending: false }).order('id')
+    .range(offset, offset + pageSize - 1)
+  if (error || !Array.isArray(data)) throw new Error('Sunumlar yüklenemedi.')
+  const items = data as LandDealPresentation[]
+  return { items, next: items.length === pageSize ? offset + pageSize : null }
+}
+
+export async function hasLandDealPresentation(arsa: string, muteahhit: string) {
+  const { data, error } = await supabase.rpc('kk_sunumlar_ofis', { p_arsa: arsa, p_muteahhit: muteahhit })
+    .select('id').limit(1)
+  return result(Array.isArray(data) && data.length > 0, error, 'Önceki sunumlar kontrol edilemedi.')
+}
+
+export async function saveLandDealPresentation(input: LandDealPresentationInput) {
+  const { error } = await supabase.from('kk_sunumlar').insert(input)
+  result(null, error, 'Sunum kaydedilemedi.')
 }

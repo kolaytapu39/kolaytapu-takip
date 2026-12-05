@@ -27,10 +27,16 @@ p, dd { overflow-wrap: anywhere; }
 
 .content { @apply mx-auto max-w-4xl pt-5 sm:pt-8; padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
 .tabbar { @apply fixed inset-x-0 bottom-0 z-10 shadow-lg; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-.tabbar > div { @apply mx-auto grid max-w-4xl grid-cols-5; }
-.tabbar a { @apply flex min-h-16 flex-col items-center justify-center gap-1 border-t-2 border-transparent px-1 text-xs font-semibold text-neutral-200 sm:text-sm; }
-.tabbar a.active { @apply border-gold text-gold; }
-.tabbar a:focus-visible, .logout:focus-visible { outline-color: var(--color-gold); outline-offset: -3px; }
+.tabbar > div { @apply mx-auto grid max-w-4xl grid-cols-5 md:grid-cols-6; }
+.tabbar a, .tabbar-more-button { @apply flex min-h-16 flex-col items-center justify-center gap-1 border-t-2 border-transparent px-1 text-xs font-semibold text-neutral-200 sm:text-sm; }
+.tabbar a.active, .tabbar-more-button.active { @apply border-gold text-gold; }
+.tabbar a:focus-visible, .tabbar-more-button:focus-visible, .logout:focus-visible { outline-color: var(--color-gold); outline-offset: -3px; }
+
+.tabbar a.tabbar-desktop-link { @apply hidden md:flex; }
+.tabbar-more { @apply relative md:hidden; }
+.tabbar-more-button { @apply w-full; }
+.tabbar-overflow { @apply absolute right-0 bottom-full mb-1 w-44 rounded-xl bg-coal p-1 shadow-lg; }
+.tabbar-overflow a { @apply min-h-11 flex-row justify-start rounded-lg border-0 px-3; }
 
 .page-heading { @apply mb-4 flex flex-wrap items-center justify-between gap-3; }
 .today-date { @apply -mt-2; }

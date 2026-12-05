@@ -80,3 +80,10 @@ Cloudflare Pages gibi alan adının kökünden yayın yapan ortamlarda build de�
 ZIP dosyası tarayıcıda açılır. Supabase Storage'a her ilanın ilk görseli, en uzun kenarı en fazla 900 piksel olan JPEG kapak olarak yüklenir. Kapakların bağlantıları herkese açık okunabilir. Yalnızca `ilanBilgileri_….json` dosyasıyla da aktarım yapılabilir. Bu seçenekte mevcut kapaklar korunur, yeni ilanlar yer tutucuyla görünür.
 
 Her aktarım ofisin tam ilan listesini temsil eder. Dosyada bulunmayan ilanlar pasif olur. Bu ilanlara **İlanlar → İlan durumu → Pasif** filtresinden ulaşılır. JSON dosyasındaki **İlan no** alanı kaynak kodudur. Gerçek Sahibinden numarası varsa başlıkla eşleşen `sahibinden_danisman_eslesme` kaydından alınır. Bu tabloya broker yetkisiyle başlık, danışman adı ve varsa gerçek ilan numarası eklenebilir.
+
+## Kat karşılığı
+
+1. Supabase **SQL Editor** üzerinden [0006_kat_karsiligi.sql](supabase/migrations/0006_kat_karsiligi.sql) dosyasını, önceki migration’ların ardından bir kez çalıştırın.
+2. Alt menüden **Kat Karşılığı** bölümünü açın. Telefonda seçenek **Diğer** menüsündedir. **Arsa Sahipleri** ve **Müteahhitler** sekmelerinde **Benimkiler** ile kendi kayıtlarınızı, **Ofis** ile ortak listeyi görüntüleyin.
+3. Detayda mahalle, arsa alanı ve arsa sahibine verilecek paya göre eşleşmeleri inceleyin. **Sunum ekle** ile görüşmeyi kaydedin. Aynı arsa ve müteahhit daha önce eşleştirilip sunum kaydı oluşturulduysa form uyarı gösterir.
+4. Yetkiyi denemek için danışman A ile telefon ve not içeren bir arsa veya müteahhit kaydedin. Danışman B ile **Ofis** listesinden detayını açın. Telefon, özel notlar ve düzenleme seçeneği görünmemeli. İki danışman sunum geçmişini görebilmeli. Broker hesabıyla telefon, notlar ve düzenleme seçeneği erişilebilir olmalı.
