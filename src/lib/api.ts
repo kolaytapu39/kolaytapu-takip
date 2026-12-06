@@ -1,9 +1,10 @@
+import { makeErrorReporter } from './error-reporting'
 import { createClient, type Session } from '@supabase/supabase-js'
 import type { Task, TaskInput } from '../types'
 import type { DayRange, ExportRecords, Sale, SaleInput, CalendarDayCount, CalendarPresentation, OfficeShowing, OfficeShowingRow } from '../types'
 import type { LandDealInput, LandDealKind, LandDealPresentation, LandDealPresentationInput, LandDealPrivate, LandDealRecords } from '../types'
 import type { Customer, Filters, OfficeCustomer, Profile, Property, PropertyOwner, PropertyWithListing, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput } from '../types'
-import type { DueCustomer, WhatsAppContact, WhatsAppTemplate } from '../types'
+import type { DueCustomer, SystemError, WhatsAppContact, WhatsAppTemplate } from '../types'
 import { day, istanbulDay, istanbulMidnight, phoneDigits, requiredPhone, searchable, shiftDay } from './format'
 
 const url = import.meta.env.VITE_SUPABASE_URL
@@ -14,6 +15,21 @@ const authHash = new URLSearchParams(window.location.hash.slice(1))
 const authLinkType = authHash.get('type')
 let setupAccessToken = authLinkType === 'invite' || authLinkType === 'recovery' ? authHash.get('access_token') : null
 const supabase = createClient(url || 'https://example.invalid', key || 'unconfigured')
+let reportingUser: string | undefined
+const writeError = makeErrorReporter(async record => {
+  await supabase.from('hata_kayitlari').insert(record)
+})
+
+function reportError(operation: string, error: unknown) {
+  if (reportingUser && error) writeError(reportingUser, operation, error)
+}
+
+export function watchBrowserErrors() {
+  window.addEventListener('error', event => reportError('window.onerror', event.error ?? event.message))
+  window.addEventListener('unhandledrejection', event =>
+    reportError('unhandledrejection', event.reason ?? 'Nedeni belirtilmeyen Promise hatası'))
+}
+
 export const pageSize = 50
 const propertyColumns = 'id,portfoy_no,baslik,kategori,islem_tipi,mahalle,adres,ada_parsel,fiyat,m2,oda_sayisi,ilan_linki,sorumlu_id,durum,notlar,sahibinden_ilanlar(kapak_yolu,danisman_adi)'
 const showingColumns = '*,musteri:musteriler(id,ad_soyad),portfoy:portfoyler(id,baslik,portfoy_no),danisman:profiles!gosterimler_danisman_id_fkey(ad_soyad)'
@@ -31,6 +47,7 @@ function requiredRow<T>(data: T | null, error: { code?: string } | null, message
 
 export function watchSession(callback: (session: Session | null, requiresPasswordSetup: boolean) => void) {
   const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    reportingUser = session?.user.id
     const requiresPasswordSetup = session !== null && (
       event === 'PASSWORD_RECOVERY' || session.access_token === setupAccessToken
     )
@@ -42,37 +59,44 @@ export function watchSession(callback: (session: Session | null, requiresPasswor
 
 export async function signIn(email: string, password: string) {
   const { error } = await supabase.auth.signInWithPassword({ email, password })
+  reportError('signIn', error)
   result(null, error, 'Giriş yapılamadı. E-posta adresinizi ve şifrenizi kontrol edin.')
 }
 
 export async function signOut() {
   const { error } = await supabase.auth.signOut()
+  reportError('signOut', error)
   result(null, error, 'Oturum kapatılamadı. Lütfen tekrar deneyin.')
 }
 
 export async function resetPassword(email: string) {
   const redirectTo = window.location.origin + import.meta.env.BASE_URL
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
+  reportError('resetPassword', error)
   result(null, error, 'Şifre yenileme e-postası gönderilemedi. Lütfen tekrar deneyin.')
 }
 
 export async function changePassword(password: string) {
   const { error } = await supabase.auth.updateUser({ password, data: { sifre_degisti: true } })
+  reportError('changePassword', error)
   result(null, error, 'Şifre değiştirilemedi. En az 8 karakterli yeni bir şifre deneyin.')
 }
 
 export async function updateProfileName(name: string) {
   const { error } = await supabase.rpc('profil_adimi_guncelle', { yeni_ad: name })
+  reportError('updateProfileName/profil_adimi_guncelle', error)
   result(null, error, 'Ad soyad kaydedilemedi. Lütfen tekrar deneyin.')
 }
 
 export async function getProfile(id: string) {
   const { data, error } = await supabase.from('profiles').select('id,ad_soyad,email,rol,aktif').eq('id', id).single<Profile>()
+  reportError('getProfile', error)
   return result(data, error, 'Hesap bilgileri yüklenemedi.')
 }
 
 export async function advisors() {
   const { data, error } = await supabase.rpc('ofis_danismanlari')
+  reportError('advisors/ofis_danismanlari', error)
   if (error || !Array.isArray(data)) throw new Error('Danışmanlar yüklenemedi.')
   return data as Pick<Profile, 'id' | 'ad_soyad'>[]
 }
@@ -104,6 +128,7 @@ export function properties(filters: Filters, offset: number, matchesAdvisor?: (r
     if (filters.operation) query = query.eq('islem_tipi', filters.operation)
     if (filters.status) query = query.eq('durum', filters.status)
     const { data, error } = await query.order('created_at', { ascending: false }).order('id').range(from, from + pageSize - 1).returns<PropertyWithListing[]>()
+    reportError('properties', error)
     return result(data ?? [], error, 'Portföyler yüklenemedi.')
   }, matchesAdvisor)
 }
@@ -111,7 +136,7 @@ export function properties(filters: Filters, offset: number, matchesAdvisor?: (r
 export function customers(filters: Filters, offset: number) {
   const search = filters.search?.trim() ?? ''
   const term = /^[+\d\s()-]+$/.test(search) ? phoneDigits(search) : search
-  return searchPage<Customer>(offset, term, row => [row.ad_soyad, row.telefon], async from => {
+  return searchPage<Customer>(offset, term, row => [row.ad_soyad, row.telefon, phoneDigits(row.telefon)], async from => {
     let query = supabase.from('musteriler').select('*')
     if (filters.status) query = query.eq('durum', filters.status)
     if (filters.interest) query = query.eq('sicaklik', filters.interest)
@@ -119,6 +144,7 @@ export function customers(filters: Filters, offset: number) {
     if (filters.overdue) query = query.lte('sonraki_takip', day(filters.overdue === 'today' ? 0 : -1))
     const { data, error } = await query.order(filters.overdue ? 'sonraki_takip' : 'created_at', { ascending: Boolean(filters.overdue) })
       .order('id').range(from, from + pageSize - 1).returns<Customer[]>()
+    reportError('customers', error)
     return result(data ?? [], error, 'Müşteriler yüklenemedi.')
   })
 }
@@ -133,6 +159,7 @@ export async function officeCustomers(property?: Pick<Property, 'kategori' | 'is
     }
     const { data, error } = await query.order('created_at', { ascending: false }).order('id')
       .range(offset, offset + pageSize - 1)
+    reportError('officeCustomers', error)
     if (error || !Array.isArray(data)) throw new Error('Ofis müşterileri yüklenemedi.')
     const page = data as OfficeCustomer[]
     rows.push(...page)
@@ -145,6 +172,8 @@ export async function getProperty(id: string) {
     supabase.from('portfoyler').select(propertyColumns).eq('id', id).single<PropertyWithListing>(),
     supabase.rpc('portfoy_mal_sahibi', { portfoy: id }).maybeSingle<PropertyOwner>(),
   ])
+  reportError('getProperty', property.error)
+  reportError('getProperty/portfoy_mal_sahibi', owner.error)
   return {
     property: requiredRow(property.data, property.error, 'Portföy bulunamadı veya erişim izniniz yok.'),
     owner: result(owner.data, owner.error),
@@ -154,6 +183,7 @@ export async function getProperty(id: string) {
 export async function getCustomer(id: string) {
   const { data, error } = await supabase.from('musteriler').select('*,son_gosterilen_portfoy')
     .eq('id', id).single<Customer & WhatsAppContact>()
+  reportError('getCustomer', error)
   return result(data, error, 'Müşteri bulunamadı veya erişim izniniz yok.')
 }
 
@@ -161,6 +191,7 @@ export async function saveProperty(values: Partial<Property> & PropertyOwner, id
   const table = supabase.from('portfoyler')
   const query = id ? table.update(values).eq('id', id) : table.insert(values)
   const { data, error } = await query.select('id').single<{ id: string }>()
+  reportError('saveProperty', error)
   return requiredRow(data, error, 'Portföy kaydedilemedi. Bilgileri ve erişim izninizi kontrol edin.')
 }
 
@@ -168,6 +199,7 @@ export async function saveCustomer(values: Partial<Customer> & Pick<Customer, 'a
   const telefon = requiredPhone(values.telefon)
   async function checkOwner() {
     const { data, error } = await supabase.rpc('musteri_telefon_kontrol', { tel: telefon })
+    reportError('saveCustomer/musteri_telefon_kontrol', error)
     const name = result(data, error, 'Telefon numarası kontrol edilemedi.')
     if (name) throw new Error('Bu numara ' + name + ' adına kayıtlı.')
   }
@@ -175,6 +207,7 @@ export async function saveCustomer(values: Partial<Customer> & Pick<Customer, 'a
   const table = supabase.from('musteriler')
   const query = id ? table.update({ ...values, telefon }).eq('id', id) : table.insert({ ...values, telefon })
   const { data, error } = await query.select('id').single<{ id: string }>()
+  reportError('saveCustomer', error)
   if (error?.code === '23505') {
     await checkOwner()
     throw new Error('Bu telefon numarası zaten kayıtlı.')
@@ -187,6 +220,7 @@ export async function myTodayShowings(advisor: string, offset: number): Promise<
   const query = supabase.from('gosterimler').select(showingColumns, { count: 'exact' }).eq('danisman_id', advisor)
     .gte('tarih', istanbulMidnight(today)).lt('tarih', istanbulMidnight(shiftDay(today, 1)))
   const { data, error, count } = await query.order('tarih', { ascending: false }).order('id').range(offset, offset + pageSize - 1).returns<Showing[]>()
+  reportError('myTodayShowings', error)
   const items = result(data ?? [], error, 'Gösterimler yüklenemedi.')
   return { items, count, next: count !== null && offset + items.length < count ? offset + items.length : null }
 }
@@ -194,6 +228,7 @@ export async function myTodayShowings(advisor: string, offset: number): Promise<
 export async function getShowing(id: string, advisor: string) {
   const { data, error } = await supabase.from('gosterimler').select(showingColumns)
     .eq('id', id).eq('danisman_id', advisor).maybeSingle<Showing>()
+  reportError('getShowing', error)
   return result(data, error, 'Gösterim yüklenemedi.')
 }
 
@@ -201,11 +236,13 @@ export async function saveShowing(values: ShowingInput, id?: string) {
   const table = supabase.from('gosterimler')
   const query = id ? table.update(values).eq('id', id) : table.insert(values)
   const { data, error } = await query.select('id').single<{ id: string }>()
+  reportError('saveShowing', error)
   return requiredRow(data, error, 'Gösterim kaydedilemedi. Müşteriyi ve portföyü kontrol edin.')
 }
 
 export async function deleteRecord(table: 'portfoyler' | 'musteriler' | 'gosterimler', id: string) {
   const { error } = await supabase.from(table).delete().eq('id', id).select('id').single()
+  reportError('deleteRecord', error)
   result(null, error, 'Kayıt silinemedi.')
 }
 
@@ -222,12 +259,14 @@ export async function sahibindenListings(filters: Filters, offset: number) {
   if (term) query = query.ilike('arama_metin', '%' + term + '%')
   const { data, error, count } = await query.order('ilk_gorulme', { ascending: false })
     .order('id').range(offset, offset + pageSize - 1).returns<SahibindenListing[]>()
+  reportError('sahibindenListings', error)
   const items = result(data ?? [], error, 'İlanlar yüklenemedi.')
   return { items, count, next: offset + items.length < (count ?? 0) ? offset + items.length : null }
 }
 
 export async function getSahibindenListing(id: string) {
   const { data, error } = await supabase.from(listingsTable).select('*').eq('id', id).single<SahibindenListing>()
+  reportError('getSahibindenListing', error)
   return requiredRow(data, error, 'İlan bulunamadı veya yüklenemedi.')
 }
 
@@ -240,6 +279,7 @@ export async function sahibindenFilterValues() {
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await supabase.from(listingsTable).select(fields)
       .order('id').range(from, from + pageSize - 1).returns<Values[]>()
+    reportError('sahibindenFilterValues', error)
     const rows = result(data ?? [], error, 'İlan filtreleri yüklenemedi.')
     for (const row of rows) {
       if (row.danisman_adi) names.add(row.danisman_adi)
@@ -257,11 +297,13 @@ export async function sahibindenAdvisorNames() {
 
 export async function assignSahibindenAdvisor(id: string, name: string | null) {
   const { data, error } = await supabase.from(listingsTable).update({ danisman_adi: name }).eq('id', id).select('id').single()
+  reportError('assignSahibindenAdvisor', error)
   requiredRow(data, error, 'Danışman kaydedilemedi.')
 }
 
 export async function existingSahibindenCovers(listings: Pick<SahibindenImportRow, 'kaynak_kodu' | 'baslik'>[]) {
   const { data, error } = await supabase.rpc('sahibinden_mevcut_kapaklar', { ilanlar: listings })
+  reportError('existingSahibindenCovers/sahibinden_mevcut_kapaklar', error)
   if (error || !Array.isArray(data)) throw new Error('Mevcut kapak bilgileri yüklenemedi.')
   const covers = data as { kaynak_kodu: string; kapak_kaynak_adi: string }[]
   return new Map(covers.map(row => [row.kaynak_kodu, row.kapak_kaynak_adi]))
@@ -273,11 +315,13 @@ export function sahibindenCoverUrl(path: string) {
 
 export async function uploadSahibindenCover(path: string, cover: Blob) {
   const { error } = await listingCovers.upload(path, cover, { upsert: true, contentType: 'image/jpeg', cacheControl: '60' })
+  reportError('uploadSahibindenCover', error)
   if (error) throw new Error('Kapak fotoğrafı yüklenemedi. Lütfen tekrar deneyin.')
 }
 
 export async function importSahibindenListings(listings: SahibindenImportRow[]) {
   const { data, error } = await supabase.rpc('sahibinden_ice_aktar', { ilanlar: listings })
+  reportError('importSahibindenListings/sahibinden_ice_aktar', error)
   return requiredRow(data as SahibindenImportResult | null, error, 'İlanlar içe aktarılamadı. Lütfen tekrar deneyin.')
 }
 
@@ -293,6 +337,7 @@ export async function landDealRecords<K extends LandDealKind>(kind: K, owner?: P
       : supabase.rpc(table + '_ofis')
     const { data, error } = await base.order('created_at', { ascending: false }).order('id')
       .range(offset, offset + pageSize - 1)
+    reportError('landDealRecords', error)
     if (error || !Array.isArray(data)) throw new Error('Kat karşılığı kayıtları yüklenemedi.')
     const page = data as LandDealRecords[K][]
     rows.push(...(owner ? page.map(row => ({ ...row, danisman_adi: owner.ad_soyad, benim: true })) : page))
@@ -302,12 +347,14 @@ export async function landDealRecords<K extends LandDealKind>(kind: K, owner?: P
 
 export async function landDealRecord<K extends LandDealKind>(kind: K, id: string, profile: Profile) {
   const { data, error } = await supabase.rpc('kk_' + kind + '_ofis').eq('id', id).maybeSingle<LandDealRecords[K]>()
+  reportError('landDealRecord', error)
   const row = requiredRow(data, error, 'Kat karşılığı kaydı bulunamadı.')
   if (!row.benim && profile.rol !== 'broker') return { row, contact: null }
 
   const phone = dealPhoneColumn[kind]
   const { data: contact, error: contactError } = await supabase.from('kk_' + kind)
     .select(`telefon:${phone},notlar`).eq('id', id).maybeSingle<LandDealPrivate>()
+  reportError('landDealRecord', contactError)
   return { row, contact: result(contact, contactError, 'İletişim bilgileri yüklenemedi.') }
 }
 
@@ -316,6 +363,7 @@ export async function saveLandDeal<K extends LandDealKind>(kind: K, input: LandD
   const payload = { ...input, [dealPhoneColumn[kind]]: phone ? requiredPhone(phone) : null }
   const query = id ? table.update(payload).eq('id', id) : table.insert(payload)
   const { data, error } = await query.select('id').single<{ id: string }>()
+  reportError('saveLandDeal', error)
   return requiredRow(data, error, 'Kat karşılığı kaydı kaydedilemedi.')
 }
 
@@ -323,6 +371,7 @@ export async function landDealPresentations(offset: number, arsa?: string, mutea
   const { data, error } = await supabase.rpc('kk_sunumlar_ofis', { p_arsa: arsa, p_muteahhit: muteahhit })
     .order('tarih', { ascending: false }).order('created_at', { ascending: false }).order('id')
     .range(offset, offset + pageSize - 1)
+  reportError('landDealPresentations/kk_sunumlar_ofis', error)
   if (error || !Array.isArray(data)) throw new Error('Sunumlar yüklenemedi.')
   const items = data as LandDealPresentation[]
   return { items, next: items.length === pageSize ? offset + pageSize : null }
@@ -331,11 +380,13 @@ export async function landDealPresentations(offset: number, arsa?: string, mutea
 export async function hasLandDealPresentation(arsa: string, muteahhit: string) {
   const { data, error } = await supabase.rpc('kk_sunumlar_ofis', { p_arsa: arsa, p_muteahhit: muteahhit })
     .select('id').limit(1)
+  reportError('hasLandDealPresentation/kk_sunumlar_ofis', error)
   return result(Array.isArray(data) && data.length > 0, error, 'Önceki sunumlar kontrol edilemedi.')
 }
 
 export async function saveLandDealPresentation(input: LandDealPresentationInput) {
   const { error } = await supabase.from('kk_sunumlar').insert(input)
+  reportError('saveLandDealPresentation', error)
   result(null, error, 'Sunum kaydedilemedi.')
 }
 
@@ -365,6 +416,7 @@ function officeShowing(row: OfficeShowingRow): OfficeShowing {
 export async function officeShowings(filters: { property?: string; customer?: string }, offset: number): Promise<Page<OfficeShowing> & { count: number | null }> {
   const { data, error, count } = await officeShowingsQuery(filters, { count: 'exact' }).select(officeShowingColumns)
     .order('tarih', { ascending: false }).order('id').range(offset, offset + pageSize - 1)
+  reportError('officeShowings', error)
   if (error || !Array.isArray(data)) throw new Error('Ofis gösterimleri yüklenemedi.')
   return {
     items: (data as unknown as OfficeShowingRow[]).map(officeShowing),
@@ -379,6 +431,7 @@ export async function getOfficeShowing(id: string, timestamp: string | null) {
     ? { start: new Date(time).toISOString(), end: new Date(time + 1).toISOString() }
     : {}
   const { data, error } = await officeShowingsQuery(filters).select(officeShowingColumns).eq('id', id).maybeSingle<OfficeShowingRow>()
+  reportError('getOfficeShowing', error)
   return officeShowing(requiredRow(data, error, 'Gösterim bulunamadı veya erişim izniniz yok.'))
 }
 
@@ -399,6 +452,7 @@ export async function calendarDay(date: string, advisorIds: string[]) {
         .select(officeShowingColumns)
       if (advisorIds.length) query.in('danisman_id', advisorIds)
       const { data, error } = await query.order('tarih').order('id').range(offset, offset + pageSize - 1)
+      reportError('calendarDay/ofis_gosterimleri', error)
       if (error || !Array.isArray(data)) throw new Error('Takvim gösterimleri yüklenemedi.')
       return (data as unknown as OfficeShowingRow[]).map(officeShowing)
     }),
@@ -409,6 +463,7 @@ export async function calendarDay(date: string, advisorIds: string[]) {
       if (advisorIds.length) query.in('danisman_id', advisorIds)
       const { data, error } = await query.order('created_at').order('id')
         .range(offset, offset + pageSize - 1)
+      reportError('calendarDay/kk_sunumlar_ofis', error)
       if (error || !Array.isArray(data)) throw new Error('Takvim sunumları yüklenemedi.')
       return data as CalendarPresentation[]
     }),
@@ -419,11 +474,12 @@ export async function calendarDay(date: string, advisorIds: string[]) {
 export async function calendarCounts(start: string, end: string, advisorIds: string[], includeAdvisors: boolean) {
   const columns = includeAdvisors
     ? 'id,tarih,danisman_id,danisman_adi'
-    : 'id,tarih'
+    : 'id,tarih,danisman_id'
   const rows = await allPages(async offset => {
     const query = officeShowingsQuery({ start: istanbulMidnight(start), end: istanbulMidnight(end) }).select(columns)
     if (advisorIds.length) query.in('danisman_id', advisorIds)
     const { data, error } = await query.order('tarih').order('id').range(offset, offset + pageSize - 1)
+    reportError('calendarCounts', error)
     if (error || !Array.isArray(data)) throw new Error('Takvim gösterim sayıları yüklenemedi.')
     return data as unknown as ({ tarih: string } & Partial<Pick<OfficeShowingRow, 'danisman_id' | 'danisman_adi'>>)[]
   })
@@ -433,7 +489,7 @@ export async function calendarCounts(start: string, end: string, advisorIds: str
     const entry = counts.get(date) ?? { count: 0, advisors: [] }
     entry.count++
     const advisorId = row.danisman_id
-    if (advisorId && !entry.advisors.some(advisor => advisor.id === advisorId)) {
+    if (includeAdvisors && advisorId && !entry.advisors.some(advisor => advisor.id === advisorId)) {
       entry.advisors.push({ id: advisorId, name: row.danisman_adi ?? 'Danışman' })
     }
     counts.set(date, entry)
@@ -446,6 +502,7 @@ export async function calendarRecentCounts(today: string) {
   async function count(start: string, end: string) {
     const { count, error } = await officeShowingsQuery({ start: istanbulMidnight(start), end: istanbulMidnight(end) },
       { head: true, count: 'exact' }).select('id')
+    reportError('calendarRecentCounts', error)
     return requiredRow(count, error, 'Takvim özeti yüklenemedi.')
   }
   const [previous, current] = await Promise.all([
@@ -465,12 +522,14 @@ export async function sales(filters: { status?: string; advisor?: string; start?
   if (filters.end) query.lt('created_at', istanbulMidnight(shiftDay(filters.end, 1)))
   const { data, error } = await query.order('created_at', { ascending: false }).order('id')
     .range(offset, offset + pageSize - 1).returns<Sale[]>()
+  reportError('sales', error)
   const items = result(data ?? [], error, 'Satışlar yüklenemedi.')
   return { items, next: items.length === pageSize ? offset + pageSize : null }
 }
 
 export async function getSale(id: string) {
   const { data, error } = await supabase.from('satis_komisyonlari').select(saleColumns).eq('id', id).single<Sale>()
+  reportError('getSale', error)
   return requiredRow(data, error, 'Satış bulunamadı veya erişim izniniz yok.')
 }
 
@@ -478,6 +537,7 @@ export async function saveSale(values: SaleInput, id?: string) {
   const table = supabase.from('satislar')
   const query = id ? table.update(values).eq('id', id) : table.insert(values)
   const { data, error } = await query.select('id').single<{ id: string }>()
+  reportError('saveSale', error)
   return requiredRow(data, error, 'Satış kaydedilemedi. Durumu, seçili müşteriyi ve erişim izninizi kontrol edin.')
 }
 
@@ -493,6 +553,7 @@ async function tableRows<T>(table: string, columns: string, filters: (query: Row
     const query = supabase.from(table).select(columns)
     filters(query)
     const { data, error } = await query.order('id').range(offset, offset + pageSize - 1).returns<T[]>()
+    reportError('tableRows/' + table, error)
     return result(data ?? [], error, 'Kayıtlar yüklenemedi. Lütfen tekrar deneyin.')
   })
 }
@@ -545,11 +606,13 @@ export async function officeProfiles() {
 
 export async function saveOfficeProfile(id: string, values: Pick<Profile, 'rol' | 'aktif'>) {
   const { data, error } = await supabase.from('profiles').update(values).eq('id', id).select('id').single()
+  reportError('saveOfficeProfile', error)
   requiredRow(data, error, 'Kullanıcı ayarları kaydedilemedi.')
 }
 
 export async function checkBrokerAccess() {
   const { data, error } = await supabase.rpc('is_broker')
+  reportError('checkBrokerAccess/is_broker', error)
   if (error || data !== true) throw new Error('Bu işlem yalnızca broker hesabıyla yapılabilir.')
 }
 
@@ -564,6 +627,7 @@ export const exportRecords = {
     for (let offset = 0; offset < properties.length; offset += 8) {
       const batch = await Promise.all(properties.slice(offset, offset + 8).map(async row => {
         const { data, error } = await supabase.rpc('portfoy_mal_sahibi', { portfoy: row.id }).single<PropertyOwner>()
+        reportError('exportRecords.properties/portfoy_mal_sahibi', error)
         return { ...row, ...requiredRow(data, error, 'Portföy mal sahibi bilgileri yüklenemedi.') }
       }))
       rows.push(...batch)
@@ -579,6 +643,7 @@ export const exportRecords = {
 export async function recentShowings() {
   const { data, error } = await supabase.from('gosterimler').select(showingColumns)
     .order('tarih', { ascending: false }).order('id').limit(20).returns<Showing[]>()
+  reportError('recentShowings', error)
   return result(data ?? [], error, 'Son gösterimler yüklenemedi.')
 }
 
@@ -587,6 +652,7 @@ const whatsAppContactColumns = 'ad_soyad,telefon,son_gosterilen_portfoy'
 export async function getWhatsAppContact(id: string) {
   const { data, error } = await supabase.from('musteriler').select(whatsAppContactColumns)
     .eq('id', id).maybeSingle<WhatsAppContact>()
+  reportError('getWhatsAppContact', error)
   return result(data, error, 'Müşteri iletişim bilgileri yüklenemedi.')
 }
 
@@ -599,6 +665,7 @@ function dueCustomersQuery(columns: string, today: string, advisor?: string, hea
 
 export async function dueCustomerCount(today: string, advisor?: string) {
   const { count, error } = await dueCustomersQuery('id', today, advisor, true)
+  reportError('dueCustomerCount', error)
   return result(count, error, 'Aranacak müşteri sayısı yüklenemedi.')
 }
 
@@ -606,6 +673,7 @@ export async function dueCustomers(today: string, advisor: string | undefined, o
   const columns = 'id,butce_min,butce_max,sonraki_takip,danisman:profiles!musteriler_danisman_id_fkey(ad_soyad),' + whatsAppContactColumns
   const { data, error, count } = await dueCustomersQuery(columns, today, advisor)
     .order('sonraki_takip').order('id').range(offset, offset + pageSize - 1).returns<DueCustomer[]>()
+  reportError('dueCustomers', error)
   const items = result(data ?? [], error, 'Aranacak müşteriler yüklenemedi.')
   return { items, next: count !== null && offset + items.length < count ? offset + items.length : null }
 }
@@ -613,17 +681,20 @@ export async function dueCustomers(today: string, advisor: string | undefined, o
 export async function updateFollowUp(id: string, previous: string, date: string | null) {
   const { data, error } = await supabase.from('musteriler').update({ sonraki_takip: date })
     .eq('id', id).eq('durum', 'aktif').eq('sonraki_takip', previous).select('id').maybeSingle()
+  reportError('updateFollowUp', error)
   return result(Boolean(data), error, 'Takip tarihi güncellenemedi.')
 }
 
-const templateColumns = 'id,baslik,metin,sira,aktif,created_at,updated_at,created_by'
+const templateColumns = 'id,baslik,metin,sira,aktif'
 
 export async function whatsappTemplates(offset: number, activeOnly = true) {
-  let query = supabase.from('whatsapp_sablonlari').select(templateColumns, { count: 'exact' })
-  if (activeOnly) query = query.eq('aktif', true)
+  const query = activeOnly
+    ? supabase.rpc('aktif_whatsapp_sablonlari', {}, { count: 'exact' }).select(templateColumns)
+    : supabase.from('whatsapp_sablonlari').select(templateColumns, { count: 'exact' })
   const { data, error, count } = await query.order('sira').order('id')
-    .range(offset, offset + pageSize - 1).returns<WhatsAppTemplate[]>()
-  const items = result(data ?? [], error, 'WhatsApp şablonları yüklenemedi.')
+    .range(offset, offset + pageSize - 1)
+  reportError('whatsappTemplates', error)
+  const items = result((data ?? []) as WhatsAppTemplate[], error, 'WhatsApp şablonları yüklenemedi.')
   return { items, next: count !== null && offset + items.length < count ? offset + items.length : null }
 }
 
@@ -631,17 +702,20 @@ export async function saveWhatsAppTemplate(values: Pick<WhatsAppTemplate, 'basli
   const table = supabase.from('whatsapp_sablonlari')
   const query = id ? table.update(values).eq('id', id) : table.insert(values)
   const { data, error } = await query.select('id').single()
+  reportError('saveWhatsAppTemplate', error)
   return requiredRow(data, error, 'WhatsApp şablonu kaydedilemedi.')
 }
 
 export async function setWhatsAppTemplateActive(id: string, active: boolean) {
   const { data, error } = await supabase.from('whatsapp_sablonlari').update({ aktif: active })
     .eq('id', id).select('id').single()
+  reportError('setWhatsAppTemplateActive', error)
   return requiredRow(data, error, 'WhatsApp şablonunun durumu güncellenemedi.')
 }
 
 export async function deleteWhatsAppTemplate(id: string) {
   const { data, error } = await supabase.from('whatsapp_sablonlari').delete().eq('id', id).select('id').single()
+  reportError('deleteWhatsAppTemplate', error)
   return requiredRow(data, error, 'WhatsApp şablonu silinemedi.')
 }
 
@@ -660,16 +734,18 @@ export async function tasks(filters: TaskFilters, offset: number): Promise<Page<
   if (filters.completed !== undefined) query = query.eq('tamamlandi', filters.completed)
   const { data, error } = await query.order('tarih').order('saat', { nullsFirst: false }).order('id')
     .range(offset, offset + pageSize - 1).returns<Task[]>()
+  reportError('tasks', error)
   const items = result(data ?? [], error, 'Görevler yüklenemedi.')
   return { items, next: items.length === pageSize ? offset + pageSize : null }
 }
 
 export function taskCalendar(start: string, end: string, advisor?: string) {
   return allPages(async offset => {
-    let query = supabase.from('gorevler').select('id,tarih,tamamlandi').gte('tarih', start).lt('tarih', end)
+    let query = supabase.from('gorevler').select('id,tarih,tamamlandi,danisman_id').gte('tarih', start).lt('tarih', end)
     if (advisor) query = query.eq('danisman_id', advisor)
     const { data, error } = await query.order('id').range(offset, offset + pageSize - 1)
       .returns<Pick<Task, 'tarih' | 'tamamlandi'>[]>()
+    reportError('taskCalendar', error)
     return result(data ?? [], error, 'Görev takvimi yüklenemedi.')
   })
 }
@@ -677,12 +753,13 @@ export function taskCalendar(start: string, end: string, advisor?: string) {
 export async function dueTaskCount(today: string, advisor: string) {
   const { count, error } = await supabase.from('gorevler').select('id', { count: 'exact', head: true })
     .eq('danisman_id', advisor).eq('tamamlandi', false).lte('tarih', today)
+  reportError('dueTaskCount', error)
   return result(count, error, 'Açık görev sayısı yüklenemedi.')
 }
 
 export async function taskOptions(advisor?: string) {
   const [customers, properties] = await Promise.all([
-    tableRows<Pick<Customer, 'id' | 'ad_soyad'>>('musteriler', 'id,ad_soyad', query => {
+    tableRows<Pick<Customer, 'id' | 'ad_soyad'>>('musteriler', 'id,ad_soyad,danisman_id', query => {
       if (advisor) query.eq('danisman_id', advisor)
     }),
     tableRows<Pick<Property, 'id' | 'portfoy_no' | 'baslik'>>('portfoyler', 'id,portfoy_no,baslik'),
@@ -696,16 +773,41 @@ export async function taskOptions(advisor?: string) {
 export async function saveTask(values: TaskInput & { tarih: string }, id?: string) {
   const table = supabase.from('gorevler')
   const { data, error } = await (id ? table.update(values).eq('id', id) : table.insert(values)).select('id').single()
+  reportError('saveTask', error)
   if (error?.message === 'Müşteri görevin danışmanına ait olmalıdır.') throw new Error(error.message)
   requiredRow(data, error, 'Görev kaydedilemedi. Lütfen tekrar deneyin.')
 }
 
 export async function updateTask(id: string, values: Partial<Pick<Task, 'tamamlandi' | 'tarih'>>) {
   const { data, error } = await supabase.from('gorevler').update(values).eq('id', id).select('id').single()
+  reportError('updateTask', error)
   requiredRow(data, error, 'Görev güncellenemedi. Lütfen tekrar deneyin.')
 }
 
 export async function deleteTask(id: string) {
   const { data, error } = await supabase.from('gorevler').delete().eq('id', id).select('id').single()
+  reportError('deleteTask', error)
   requiredRow(data, error, 'Görev silinemedi. Lütfen tekrar deneyin.')
+}
+
+export async function systemErrors() {
+  const { data, error } = await supabase.from('hata_kayitlari')
+    .select('id,created_at,sayfa,mesaj,ayrinti,surum,tarayici,kullanici_id')
+    .order('created_at', { ascending: false }).order('id').limit(200).returns<SystemError[]>()
+  reportError('systemErrors', error)
+  return result(data ?? [], error, 'Sistem hataları yüklenemedi.')
+}
+
+export async function recentSystemErrorCount() {
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString()
+  const { count, error } = await supabase.from('hata_kayitlari').select('id', { count: 'exact', head: true })
+    .gte('created_at', since)
+  reportError('recentSystemErrorCount', error)
+  return result(count ?? 0, error, 'Sistem hatası sayısı yüklenemedi.')
+}
+
+export async function clearSystemErrors() {
+  const { error } = await supabase.from('hata_kayitlari').delete().not('id', 'is', null)
+  reportError('clearSystemErrors', error)
+  result(null, error, 'Sistem hataları temizlenemedi.')
 }

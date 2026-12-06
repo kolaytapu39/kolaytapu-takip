@@ -3,7 +3,7 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import * as api from './lib/api'
 import {
-  categories, customerOperations, customerStatuses, displayDate, interests, listingTitle, money, phoneMask,
+  categories, customerOperations, customerStatuses, displayDate, interests, listingTitle, money, phoneLinkNumber, phoneMask,
   propertyOperations, propertyStatuses, requiredPhone, sources,
 } from './lib/format'
 import { Details, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, Select, ShowingRow, useQuery, useSave } from './components'
@@ -192,7 +192,7 @@ function CustomerRecord({ id, edit, profile }: { id: string; edit: boolean; prof
     <Heading title={row.ad_soyad}><Link className="secondary" to={'/musteriler/' + id + '/duzenle'}>Düzenle</Link></Heading>
     <section className="panel">
       <div className="actions">
-        <a className="primary" href={'tel:+90' + row.telefon}>Ara</a>
+        <a className="primary" href={'tel:' + phoneLinkNumber(row.telefon)}>Ara</a>
         <WhatsAppButton contact={row} advisorName={profile.ad_soyad} />
       </div>
       <Details entries={[

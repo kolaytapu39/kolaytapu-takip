@@ -294,9 +294,6 @@ export interface WhatsAppTemplate {
   metin: string
   sira: number
   aktif: boolean
-  created_at: string
-  updated_at: string
-  created_by: string | null
 }
 
 export type WhatsAppContact = Pick<Customer, 'ad_soyad' | 'telefon'> & {
@@ -334,3 +331,14 @@ export interface Task {
 
 export type TaskInput = Pick<Task, 'baslik'> & Partial<Pick<Task,
   'danisman_id' | 'notlar' | 'tarih' | 'saat' | 'hatirlat_dk' | 'hatirlatma_aktif' | 'oncelik' | 'musteri_id' | 'portfoy_id'>>
+
+export type SystemError = {
+  id: string
+  created_at: string
+  kullanici_id: string
+  sayfa: string
+  mesaj: string
+  ayrinti: string | null
+  surum: string | null
+  tarayici: string | null
+}

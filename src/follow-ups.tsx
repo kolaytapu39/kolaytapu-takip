@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import * as api from './lib/api'
 import { Notice, PagedList, Select, useSave } from './components'
-import { day, money } from './lib/format'
+import { day, money, phoneLinkNumber } from './lib/format'
 import { WhatsAppButton } from './whatsapp'
 import type { DueCustomer, Profile } from './types'
 
@@ -46,7 +46,7 @@ function FollowUpRow({ row, today, profile, updated }: {
     <p>Bütçe: {budget || 'Belirtilmedi'}</p>
     {row.son_gosterilen_portfoy && <p>Son gösterilen portföy: {row.son_gosterilen_portfoy}</p>}
     <div className="actions">
-      <a className="secondary" href={`tel:+90${row.telefon}`}>Ara</a>
+      <a className="secondary" href={`tel:${phoneLinkNumber(row.telefon)}`}>Ara</a>
       <WhatsAppButton contact={row} advisorName={profile.ad_soyad} />
       <button type="button" className="secondary" disabled={save.busy} onClick={() => update(null)}>Tamamlandı</button>
     </div>

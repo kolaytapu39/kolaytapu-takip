@@ -63,7 +63,7 @@ Müşteri telefonları kişisel veridir. Giriş ekranındaki **KVKK aydınlatma 
 
 ## Bilgisayarda çalıştırma
 
-1. Node.js 22 veya üzerini kurun ve terminalde proje klasörünü açın.
+1. Node.js 22 LTS kurun ve terminalde proje klasörünü açın.
 2. `.env.example` dosyasını `.env` adıyla kopyalayın. Supabase proje adresini ve yayınlanabilir anahtarı girin.
 3. Sırasıyla `npm ci` ve `npm run dev` çalıştırıp terminalde gösterilen adresi açın.
 4. Üretim çıktısı için `npm run build`, kod kontrolü için `npm run lint` çalıştırın. Derlenmiş uygulamayı yerelde görmek için `npm run preview` kullanın.
@@ -108,7 +108,53 @@ Supabase **SQL Editor** üzerinden [0009_whatsapp_sablonlari.sql](supabase/migra
 
 Yetkiyi denemek için danışman A’nın aktif bir müşterisinin takip tarihini bugüne ayarlayın. Danışman B ile Bugün kartında ve rozette bu kaydın sayılmadığını, müşteri detay bağlantısında telefon ve notlara erişilemediğini ve Ayarlar’da şablon yönetiminin görünmediğini doğrulayın. Broker hesabıyla kaydın danışman adıyla göründüğünü ve şablonların düzenlenebildiğini kontrol edin.
 
-### Görevler ve takvim hatırlatmaları
+## Dayanıklılık migration’ı
+
+Önceki migration’ların ardından [0010_dayaniklilik.sql](supabase/migrations/0010_dayaniklilik.sql)
+dosyasını Supabase SQL Editor’de çalıştırın. Broker, **Ayarlar → Sistem hataları** bölümünde son
+200 kaydı görebilir ve tüm hata kayıtlarını temizleyebilir.
+
+## Testleri yerelde çalıştırma
+
+Node.js 22 LTS, Docker ve Supabase CLI 2.72.7 gerekir. Testler için GitHub veya üretim Supabase anahtarı kullanmayın.
+
+```bash
+npm ci
+npm run lint
+npm test
+supabase start
+# Testleri tekrar çalıştırmadan önce yerel veritabanını test verilerine döndürür.
+supabase db reset --local
+set -a
+source <(supabase status -o env)
+set +a
+export VITE_SUPABASE_URL="$API_URL"
+export VITE_SUPABASE_ANON_KEY="$ANON_KEY"
+npm run test:rls
+npx playwright install chromium
+npm run test:e2e
+npm run build
+```
+
+`supabase db reset --local` yerel Supabase verisini siler, migration’ları yeniden uygular ve
+`supabase/seed.sql` dosyasından bir broker, iki danışman ve örnek ofis kayıtları oluşturur.
+Playwright yerel Supabase’e bağlanır ve uygulamayı 4173 portunda başlatır. İlk giriş testi yerel
+danışman A’nın şifresini değiştirir. Paketi yeniden çalıştırmadan önce yerel test verisini sıfırlayın.
+
+## Sık hatalar
+
+- **Docker bağlantısı kurulamadı.** Docker’ı başlatın ve `docker info` komutuyla erişimi doğrulayın.
+- **Port zaten kullanımda.** Yerel Supabase için 54321 ve 54322, Playwright için 4173 portunu kontrol edin.
+- **Supabase bağlantısı yapılandırılmadı.** Aynı terminalde yerel API URL’sini ve anon anahtarını yukarıdaki
+  komutlarla aktarın. Hata kayıtları oturum açıldıktan sonra kaydedilir ve broker bunları Ayarlar’da görebilir.
+- **Playwright tarayıcıyı bulamıyor.** `npx playwright install chromium` komutunu çalıştırın. Linux’ta
+  sistem kitaplığı eksikse `npx playwright install --with-deps chromium` kullanın.
+- **İlk giriş veya test hesabı parolası hatası.** Yalnız test için kullanılan yerel veritabanında
+  `supabase db reset --local` komutuyla seed verilerini yeniden yükleyin.
+- **RPC filtreleme veya sıralama hatası.** `select(...)` listesinde `order()` ve `eq()` ile kullanılan
+  her sütunun yer aldığını kontrol edin.
+
+## Görevler ve takvim hatırlatmaları
 
 Supabase SQL Editor’de [0011_gorevler.sql](supabase/migrations/0011_gorevler.sql) dosyasını önceki migration’ların ardından çalıştırın. **Görevler** sekmesinde bir gün seçin ve **+ Görev** ile tarih, saat, hatırlatma, öncelik ve isteğe bağlı bağlantıları kaydedin. Hızlı ekleme kutusuna yazıp Enter'a basarak seçili güne saatsiz görev ekleyebilirsiniz. Bugün ekranı ve sekme rozeti, kendi bugünkü ve geciken açık görevlerinizi gösterir.
 

@@ -1,0 +1,38 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`sekiz Excel sayfasının başlıklarını ve sırasını korur 1`] = `
+[
+  [
+    "Müşteriler",
+    "Müşteri ID | Ad soyad | Telefon | Kaynak | Aradığı | İşlem tipi | En düşük bütçe (TL) | En yüksek bütçe (TL) | Bölge tercihi | Oda tercihi | Sıcaklık | Durum | Sonraki takip | Danışman | Kayıt tarihi | Notlar",
+  ],
+  [
+    "Gösterimler",
+    "Gösterim ID | Tarih ve saat | Portföy no | Portföy | Ofis dışı adres | Müşteri ID | Müşteri | Danışman | İlgi (1–5) | Sonuç | Teklif tutarı (TL) | Takip tarihi | Müşteri yorumu | Notlar",
+  ],
+  [
+    "Portföyler",
+    "Portföy no | Başlık | Kategori | İşlem tipi | Mahalle | Adres | Ada / parsel | Fiyat (TL) | Alan (m²) | Oda sayısı | İlan bağlantısı | Mal sahibi | Mal sahibi telefonu | Danışman | Durum | Kayıt tarihi | Notlar",
+  ],
+  [
+    "Satışlar",
+    "Satış ID | Portföy no | Portföy | Müşteri ID | Alıcı / kiracı | Danışman | İşlem tipi | Tutar (TL) | Alıcı komisyonu (TL) | Satıcı komisyonu (TL) | Danışman payı (%) | Toplam komisyon (TL) | Danışman hakedişi (TL) | Ofis payı (TL) | Durum | Kapora tarihi | Tapu tarihi | Tamamlanma tarihi | Kayıt tarihi | Notlar",
+  ],
+  [
+    "Kat karşılığı arsalar",
+    "Arsa ID | Mahalle | Ada | Parsel | Arsa alanı (m²) | İmar durumu | Kat adedi | Emsal | TAKS | Taban oturumu (m²) | Normal kat (m²) | Toplam inşaat alanı (m²) | Sahibe oran (%) | Arsa sahibi | Arsa sahibi telefonu | Talepler | Kaynak | Durum | Danışman | Kayıt tarihi | Notlar",
+  ],
+  [
+    "Kat karşılığı müteahhitler",
+    "Müteahhit ID | Ad soyad | Firma | Telefon | Aranan bölgeler | En küçük alan (m²) | En büyük alan (m²) | En yüksek sahip oranı (%) | Kat tercihi | Talepler | Kaynak | Durum | Danışman | Kayıt tarihi | Notlar",
+  ],
+  [
+    "Kat karşılığı sunumlar",
+    "Sunum ID | Tarih | Arsa ID | Mahalle | Ada | Parsel | Müteahhit ID | Müteahhit | Firma | Danışman | Sonuç | Teklif oranı (%) | Kayıt tarihi | Notlar",
+  ],
+  [
+    "Görevler",
+    "Görev ID | Başlık | Tarih | Saat | Danışman | Atayan | Öncelik | Durum | Tamamlanma zamanı | Hatırlatma (dk önce) | Müşteri | Portföy no | Portföy | Notlar",
+  ],
+]
+`;

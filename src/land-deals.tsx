@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from '
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Details, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, Select, useQuery, useSave } from './components'
 import * as api from './lib/api'
-import { presentationOutcomes as outcomes, day, displayDate, phoneMask, searchable } from './lib/format'
+import { presentationOutcomes as outcomes, day, displayDate, phoneMask, searchable, phoneLinkNumber, whatsappNumber } from './lib/format'
 import type {
   LandDealContractor, LandDealInput, LandDealKind, LandDealPlot, LandDealPresentationInput,
   LandDealPrivate, LandDealRecords, Profile,
@@ -169,8 +169,8 @@ function DealDetail({ id, kind, profile, edit }: { id: string; kind: LandDealKin
       <Details entries={[...entries, ['Danışman', row.danisman_adi], ['Durum', plotStatuses[row.durum]], ['Kaynak', row.kaynak],
         ['Talepler', row.talepler], ['Telefon', contact?.telefon && phoneMask(contact.telefon)], ['Notlar', contact?.notlar]]} />
       {contact?.telefon && <div className="actions">
-        <a className="primary" href={'tel:+90' + contact.telefon}>Ara</a>
-        <a className="secondary" href={'https://wa.me/90' + contact.telefon} target="_blank" rel="noreferrer">WhatsApp</a>
+        <a className="primary" href={'tel:' + phoneLinkNumber(contact.telefon)}>Ara</a>
+        <a className="secondary" href={'https://wa.me/' + whatsappNumber(contact.telefon)} target="_blank" rel="noreferrer">WhatsApp</a>
       </div>}
       {!contact && <p className="muted mt-3">İletişim bilgisi yalnızca kaydın danışmanına görünür</p>}
     </div>
