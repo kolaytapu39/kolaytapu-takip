@@ -1,6 +1,6 @@
 create table public.gider_kalemleri (
   id uuid primary key default gen_random_uuid(),
-  ad text not null check (length(btrim(ad)) between 1 and 120),
+  ad text not null check (length(ad) between 1 and 120 and btrim(ad) <> ''),
   kategori text not null check (kategori in ('kira','ilan_platformu','faturalar','personel','reklam_tabela','vergi_muhasebe','arac_ulasim','diger')),
   tutar numeric not null check (tutar >= 0 and tutar < 'Infinity'::numeric),
   degisken_tutar boolean not null default false,
@@ -18,7 +18,7 @@ create table public.giderler (
   id uuid primary key default gen_random_uuid(),
   ay date not null check (isfinite(ay) and extract(day from ay) = 1),
   tarih date not null check (date_trunc('month', tarih::timestamp)::date = ay),
-  ad text not null check (length(btrim(ad)) between 1 and 120),
+  ad text not null check (length(ad) between 1 and 120 and btrim(ad) <> ''),
   kategori text not null check (kategori in ('kira','ilan_platformu','faturalar','personel','reklam_tabela','vergi_muhasebe','arac_ulasim','diger')),
   tutar numeric not null check (tutar >= 0 and tutar < 'Infinity'::numeric),
   tahmini boolean not null default false,

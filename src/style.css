@@ -317,6 +317,7 @@ small.muted { display: block; }
 }
 .selection-sheet-heading, .selection-sheet-filters { top: 0; }
 .selection-sheet-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.selection-sheet-heading h2 { margin: 0; }
 .selection-sheet-footer { bottom: 0; }
 .selection-sheet-scroll { min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .selection-sheet-scroll .choices { max-height: none; overflow: visible; }
