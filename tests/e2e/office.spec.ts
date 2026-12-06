@@ -154,7 +154,7 @@ test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve ta
 test('yarına eklenen açık görev Bugün ve Yaklaşan görevler üzerinden bulunur', async ({ page }) => {
   const tomorrow = day(1)
   await signIn(page, 'danisman-b@example.test')
-  await page.goto('/gorevler')
+  await page.getByRole('navigation', { name: 'Ana menü' }).getByRole('link', { name: /Görevler/ }).click()
 
   const upcoming = page.getByRole('region', { name: 'Yaklaşan görevler · Yarın (' + displayWeekdayDate(tomorrow) + ')' })
   await expect(upcoming.getByText('Yarın için görev yok')).toBeVisible()
