@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import * as api from './lib/api'
 import { day, displayDate, listingTitle, localDateTime, money, outcomes, phoneMask, propertyStatuses } from './lib/format'
@@ -187,7 +187,7 @@ function ShowingForm({ row, profile }: { row?: Showing; profile: Profile }) {
       {save.error && <Notice error>{save.error}</Notice>}
       <div className="save-bar"><button className="primary" disabled={save.busy}>{save.busy ? 'Kaydediliyor…' : 'Gösterimi kaydet'}</button></div>
     </form>
-    <SelectionSheet title="Gösterilen ev" open={propertyPickerOpen} onClose={() => setPropertyPickerOpen(false)}>
+    <SelectionSheet title="Ev seç" fullHeight open={propertyPickerOpen} onClose={() => setPropertyPickerOpen(false)}>
       <ShowingPropertyOptions profile={profile} select={selection => {
         setProperty(selection)
         setPropertyPickerOpen(false)
@@ -202,9 +202,11 @@ function ShowingForm({ row, profile }: { row?: Showing; profile: Profile }) {
   </>
 }
 
-const propertySorts: Record<ShowingPropertySort, string> = {
-  'price-asc': 'Fiyat ↑ (en düşük)', 'price-desc': 'Fiyat ↓ (en yüksek)', newest: 'En yeni',
-}
+const propertySorts = {
+  'price-asc': { short: 'Fiyat ↑', label: 'Fiyat artan' },
+  'price-desc': { short: 'Fiyat ↓', label: 'Fiyat azalan' },
+  newest: { short: 'En yeni', label: 'En yeni' },
+} satisfies Record<ShowingPropertySort, { short: string; label: string }>
 
 function propertyPickerPreference(key: string, fallback: string) {
   try {
@@ -256,40 +258,64 @@ function ShowingPropertyOptions({ profile, select }: { profile: Profile; select:
   }
 
   return <>
-    <div className="selection-sheet-filters form">
+    <div className="selection-sheet-filters property-picker-filters">
+      <div className="property-picker-toolbar">
+        <input type="search" aria-label="Portföy no, başlık veya mahalle ara" placeholder="Portföy ara"
+          value={search} onChange={event => setSearch(event.currentTarget.value)} />
+        <PropertySortControl sort={sort} choose={value => { setSort(value); remember('sort', value) }} />
+      </div>
       <div className="showing-property-advisors">
-        <ChoiceGroup legend="Danışman" items={{ mine: 'Benim', ...names, all: 'Tümü' }} selected={selectedAdvisor}
+        <ChoiceGroup legend="Danışman" items={{ mine: profile.ad_soyad, ...names, all: 'Tümü' }} selected={selectedAdvisor}
           choose={value => { setAdvisor(value); remember('advisor', value) }} />
       </div>
-      {error && <Notice error>{error}</Notice>}
-      <ChoiceGroup legend="Sırala" segment items={propertySorts} selected={sort} choose={value => {
-        if (value === 'price-asc' || value === 'price-desc' || value === 'newest') {
-          setSort(value)
-          remember('sort', value)
-        }
-      }} />
-      <Search label="Portföy no, başlık veya mahalle ara" value={search} setValue={setSearch} />
-      <label className="switch-label"><input type="checkbox" role="switch" checked={sold}
-        onChange={event => setSold(event.target.checked)} />Satılanları da göster</label>
     </div>
-    <div className="selection-sheet-scroll" key={JSON.stringify([advisorId, search, sort, sold])}>
-      <PagedList interactive load={load}
+    <div className="selection-sheet-scroll">
+      {error && <Notice error>{error}</Notice>}
+      <PagedList key={JSON.stringify([advisorId, search, sort, sold])} interactive load={load}
         empty="Portföy bulunamadı." render={row => {
           const cover = row.kapak_yolu
           const label = listingTitle(row.baslik)
           const name = (row.sorumlu_id === profile.id ? profile.ad_soyad : names[row.sorumlu_id ?? ''])
             ?? row.ilan_danisman_adi ?? 'Danışman atanmamış'
-          const meta = [row.portfoy_no, row.fiyat === null ? 'Fiyat belirtilmemiş' : money(row.fiyat), name].join(' · ')
+          const meta = [row.portfoy_no, row.fiyat === null ? 'Fiyat belirtilmemiş' : money(row.fiyat), name, row.durum !== 'aktif' ? propertyStatuses[row.durum] : null].filter(Boolean).join(' · ')
           return <li key={row.id}><button type="button" onClick={() => select({ id: row.id, label, cover, meta })}>
             <span className={'showing-property-option' + (row.durum === 'aktif' ? '' : ' is-closed')}>
               <PropertyCover path={cover} />
-              <span className="selection-sheet-text"><strong>{label}</strong><small className="muted">{meta}</small>
-                {row.durum !== 'aktif' && <small className="muted">{propertyStatuses[row.durum]}</small>}</span>
+              <span className="selection-sheet-text"><strong>{label}</strong><small className="muted">{meta}</small></span>
             </span>
           </button></li>
         }} />
+      <label className="switch-label"><input type="checkbox" role="switch" checked={sold}
+        onChange={event => setSold(event.target.checked)} />Satılanları da göster</label>
     </div>
   </>
+}
+
+function PropertySortControl({ sort, choose }: { sort: ShowingPropertySort; choose: (sort: ShowingPropertySort) => void }) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  return <div className="property-picker-sort"
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}
+    onKeyDown={event => {
+      if (event.key !== 'Escape' || !open) return
+      event.preventDefault()
+      setOpen(false)
+      trigger.current?.focus()
+    }}>
+    <button type="button" ref={trigger} className="secondary" aria-label={'Sırala · ' + propertySorts[sort].short}
+      aria-expanded={open} onClick={() => setOpen(value => !value)}>
+      <span aria-hidden="true">⇅</span> {propertySorts[sort].short}
+    </button>
+    {open && <div className="property-picker-sort-options" role="group" aria-label="Sıralama seçenekleri">
+      {(Object.keys(propertySorts) as ShowingPropertySort[]).map(value =>
+        <button type="button" key={value} aria-pressed={value === sort} onClick={() => {
+          choose(value)
+          setOpen(false)
+          trigger.current?.focus()
+        }}>{propertySorts[value].label}{value === sort && <span aria-hidden="true">✓</span>}</button>
+      )}
+    </div>}
+  </div>
 }
 
 function SelectionLabel({ selection, change, property = false }: {

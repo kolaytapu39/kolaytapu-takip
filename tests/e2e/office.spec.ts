@@ -242,7 +242,7 @@ test('açılışta hızlı görev eklenir, gösterimde görev yalnız istenirse 
     await page.getByRole('button', { name: 'Müşteri seç', exact: true }).click()
     await page.getByRole('dialog', { name: 'Müşteri seç' }).getByRole('button', { name: /Ofis Müşterisi/ }).click()
     await page.getByRole('button', { name: 'Portföy seç', exact: true }).click()
-    await page.getByRole('dialog', { name: 'Gösterilen ev' }).getByRole('button', { name: /Merkez Test Dairesi/ }).click()
+    await page.getByRole('dialog', { name: 'Ev seç' }).getByRole('button', { name: /Merkez Test Dairesi/ }).click()
     const toggle = page.getByRole('switch', { name: 'Görev olarak hatırlat' })
     await expect(toggle).not.toBeChecked()
     if (remind) {
@@ -516,10 +516,10 @@ test('gösterim portföy seçicisi danışman, arama ve fiyat tercihlerini uygul
     await signIn(page, 'danisman-b@example.test')
     await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
     await page.goto('/gosterim/yeni')
-    const picker = page.getByRole('dialog', { name: 'Gösterilen ev' })
+    const picker = page.getByRole('dialog', { name: 'Ev seç' })
     const openPicker = () => page.getByRole('button', { name: 'Portföy seç', exact: true }).click()
     await openPicker()
-    await expect(picker.getByRole('radio', { name: 'Benim', exact: true })).toBeChecked()
+    await expect(picker.getByRole('radio', { name: 'Danışman B', exact: true })).toBeChecked()
     await expect(picker.getByRole('button', { name: new RegExp(listingNo(own)) })).toBeVisible()
     await expect(picker.getByRole('button', { name: new RegExp(listingNo(low)) })).toHaveCount(0)
 
@@ -527,9 +527,12 @@ test('gösterim portföy seçicisi danışman, arama ve fiyat tercihlerini uygul
     const search = picker.getByRole('searchbox')
     await search.fill(neighborhood.toLocaleLowerCase('tr-TR'))
     const titles = picker.locator('.showing-property-option strong')
-    await picker.getByRole('radio', { name: 'Fiyat ↑ (en düşük)', exact: true }).check()
+    await picker.getByRole('button', { name: /^Sırala/ }).click()
+    await picker.getByRole('button', { name: 'Fiyat artan', exact: true }).click()
     await expect(titles).toHaveText([low, high, unpriced])
-    await picker.getByRole('radio', { name: 'Fiyat ↓ (en yüksek)', exact: true }).check()
+    await picker.getByRole('button', { name: /^Sırala/ }).click()
+    await expect(picker.getByRole('button', { name: 'Fiyat artan', pressed: true })).toBeVisible()
+    await picker.getByRole('button', { name: 'Fiyat azalan', exact: true }).click()
     await expect(titles).toHaveText([high, low, unpriced])
     await picker.getByRole('switch', { name: 'Satılanları da göster' }).check()
     await expect(titles).toHaveText([high, low, unpriced, sold])
@@ -539,7 +542,7 @@ test('gösterim portföy seçicisi danışman, arama ve fiyat tercihlerini uygul
     await page.reload()
     await openPicker()
     await expect(picker.getByRole('radio', { name: 'Danışman A', exact: true })).toBeChecked()
-    await expect(picker.getByRole('radio', { name: 'Fiyat ↓ (en yüksek)', exact: true })).toBeChecked()
+    await expect(picker.getByRole('button', { name: 'Sırala · Fiyat ↓', exact: true })).toBeVisible()
     await search.fill(neighborhood)
     await expect(titles).toHaveText([high, low, unpriced])
     await picker.getByRole('button', { name: new RegExp(listingNo(high)) }).click()
@@ -555,74 +558,119 @@ test('gösterim portföy seçicisi danışman, arama ve fiyat tercihlerini uygul
 })
 
 test.describe('mobil seçim pencereleri', () => {
+  test.use({ isMobile: true, hasTouch: true })
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 375, height: 667 }]) {
+    test(`portföy listesi ${viewport.width}×${viewport.height} ekranda bağımsız kayar`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      const broker = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      })
+      expect((await broker.auth.signInWithPassword({ email: 'broker@example.test', password })).error).toBeNull()
+      const fixture = crypto.randomUUID()
+      const coverPath = fixture + '.jpg'
+      const brokerId = '00000000-0000-4000-8000-000000000001'
+      const listing = await broker.from('sahibinden_ilanlar').insert({
+        kaynak_kodu: fixture, baslik: 'Mobil test için tek satıra sığmayan uzun portföy başlığı',
+        kapak_yolu: coverPath, danisman_adi: 'Test Broker', fiyat: 0, adres: 'Kırklareli / Lüleburgaz / ' + fixture,
+      }).select('id').single()
+      expect(listing.error).toBeNull()
+
+      try {
+        const rows = Array.from({ length: 19 }, (_, index) => ({
+          baslik: 'Mobil test için uzun portföy başlığı ' + (index + 1),
+          kategori: 'konut', islem_tipi: 'satilik', durum: 'aktif', fiyat: index + 1, mahalle: fixture,
+          sorumlu_id: brokerId,
+        }))
+        expect((await broker.from('portfoyler').insert(rows)).error).toBeNull()
+        await page.route('**/storage/v1/object/public/**/' + coverPath, route => route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#78736b"/></svg>',
+        }))
+        await signIn(page, 'broker@example.test')
+        await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
+        await page.goto('/gosterim/yeni')
+        await page.getByText('+ Ayrıntılar', { exact: true }).click()
+        await page.evaluate(() => window.scrollTo(0, 100))
+        const openPicker = page.getByRole('button', { name: 'Portföy seç', exact: true })
+        await openPicker.scrollIntoViewIfNeeded()
+        const pageScroll = await page.evaluate(() => window.scrollY)
+        expect(pageScroll).toBeGreaterThan(0)
+
+        const background = page.locator('main h1')
+        const backgroundTop = await background.evaluate(element => element.getBoundingClientRect().top)
+        await openPicker.click()
+        const picker = page.getByRole('dialog', { name: 'Ev seç' })
+        const search = picker.getByRole('searchbox')
+        await search.fill(fixture)
+        const list = picker.locator('.selection-sheet-scroll')
+        const sort = picker.getByRole('button', { name: /^Sırala/ })
+        await sort.click()
+        await picker.getByRole('button', { name: 'Fiyat azalan', exact: true }).click()
+        await expect(list.getByRole('listitem').first()).toContainText('portföy başlığı 19')
+        await expect(sort).toHaveAccessibleName('Sırala · Fiyat ↓')
+        await sort.click()
+        await expect(picker.getByRole('group', { name: 'Sıralama seçenekleri' })).toBeVisible()
+        expect(await picker.evaluate(dialog => dialog.scrollWidth - dialog.clientWidth)).toBeLessThanOrEqual(0)
+        await picker.getByRole('button', { name: 'Fiyat artan', exact: true }).click()
+        await expect(list.getByRole('listitem')).toHaveCount(20)
+        await expect(picker.getByRole('radio', { name: 'Test Broker', exact: true })).toBeChecked()
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+        expect(await picker.evaluate(dialog => dialog.scrollWidth - dialog.clientWidth)).toBeLessThanOrEqual(0)
+        const sheetBounds = (await picker.boundingBox())!
+        const listBounds = (await list.boundingBox())!
+        expect(listBounds.y - sheetBounds.y).toBeLessThanOrEqual(160)
+        expect(sheetBounds.y + sheetBounds.height).toBeCloseTo(viewport.height, 0)
+        const cover = list.locator('.property-cover img').first()
+        await expect(cover).toBeVisible()
+        await expect.poll(() => cover.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1200)
+        const size = (await cover.boundingBox())!
+        expect(size.width).toBeLessThanOrEqual(64)
+        expect(size.height).toBeLessThanOrEqual(48)
+
+        const searchTop = (await search.boundingBox())!.y
+        await list.hover()
+        await page.mouse.wheel(0, 430)
+        await expect.poll(() => list.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+        expect((await search.boundingBox())!.y).toBe(searchTop)
+        await page.mouse.move(4, 5)
+        await page.mouse.wheel(0, 700)
+        await expect(page.locator('body')).toHaveCSS('position', 'fixed')
+        expect(await background.evaluate(element => element.getBoundingClientRect().top)).toBeCloseTo(backgroundTop)
+        await picker.getByRole('button', { name: 'Kapat', exact: true }).click()
+        await expect(picker).toBeHidden()
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(pageScroll)
+      } finally {
+        expect((await broker.from('portfoyler').delete().eq('mahalle', fixture)).error).toBeNull()
+        expect((await broker.from('sahibinden_ilanlar').delete().eq('id', listing.data!.id)).error).toBeNull()
+      }
+    })
+  }
+})
+
+test.describe('390 px ana sayfalar', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
-  test('portföy listesi küçük kapakla bağımsız kayar ve sayfanın konumunu korur', async ({ page }) => {
-    const broker = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    })
-    expect((await broker.auth.signInWithPassword({ email: 'broker@example.test', password })).error).toBeNull()
-    const fixture = crypto.randomUUID()
-    const coverPath = fixture + '.jpg'
-    const brokerId = '00000000-0000-4000-8000-000000000001'
-    const listing = await broker.from('sahibinden_ilanlar').insert({
-      kaynak_kodu: fixture, baslik: 'Mobil test için tek satıra sığmayan uzun portföy başlığı',
-      kapak_yolu: coverPath, danisman_adi: 'Test Broker', fiyat: 0, adres: 'Kırklareli / Lüleburgaz / ' + fixture,
-    }).select('id').single()
-    expect(listing.error).toBeNull()
-
-    try {
-      const rows = Array.from({ length: 19 }, (_, index) => ({
-        baslik: 'Mobil test için uzun portföy başlığı ' + (index + 1),
-        kategori: 'konut', islem_tipi: 'satilik', durum: 'aktif', fiyat: index + 1, mahalle: fixture,
-        sorumlu_id: brokerId,
-      }))
-      expect((await broker.from('portfoyler').insert(rows)).error).toBeNull()
-      await page.route('**/storage/v1/object/public/**/' + coverPath, route => route.fulfill({
-        contentType: 'image/svg+xml',
-        body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#78736b"/></svg>',
-      }))
-      await signIn(page, 'broker@example.test')
-      await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
-      await page.goto('/gosterim/yeni')
-      await page.getByText('+ Ayrıntılar', { exact: true }).click()
-      await page.evaluate(() => window.scrollTo(0, 100))
-      const openPicker = page.getByRole('button', { name: 'Portföy seç', exact: true })
-      await openPicker.scrollIntoViewIfNeeded()
-      const pageScroll = await page.evaluate(() => window.scrollY)
-      expect(pageScroll).toBeGreaterThan(0)
-
-      const background = page.locator('main h1')
-      const backgroundTop = await background.evaluate(element => element.getBoundingClientRect().top)
-      await openPicker.click()
-      const picker = page.getByRole('dialog', { name: 'Gösterilen ev' })
-      const search = picker.getByRole('searchbox')
-      await search.fill(fixture)
-      await picker.getByRole('radio', { name: 'Fiyat ↑ (en düşük)', exact: true }).check()
-      const list = picker.locator('.selection-sheet-scroll')
-      await expect(list.getByRole('listitem')).toHaveCount(20)
-      const cover = list.locator('.property-cover img').first()
-      await expect(cover).toBeVisible()
-      await expect.poll(() => cover.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1200)
-      const size = (await cover.boundingBox())!
-      expect(size.width).toBeLessThanOrEqual(64)
-      expect(size.height).toBeLessThanOrEqual(48)
-
-      const searchTop = (await search.boundingBox())!.y
-      await list.hover()
-      await page.mouse.wheel(0, 430)
-      await expect.poll(() => list.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
-      expect((await search.boundingBox())!.y).toBe(searchTop)
-      await page.mouse.move(4, 120)
-      await page.mouse.wheel(0, 700)
-      await expect(page.locator('body')).toHaveCSS('position', 'fixed')
-      expect(await background.evaluate(element => element.getBoundingClientRect().top)).toBeCloseTo(backgroundTop)
-      await picker.getByRole('button', { name: 'Kapat', exact: true }).click()
-      await expect(picker).toBeHidden()
-      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(pageScroll)
-    } finally {
-      expect((await broker.from('portfoyler').delete().eq('mahalle', fixture)).error).toBeNull()
-      expect((await broker.from('sahibinden_ilanlar').delete().eq('id', listing.data!.id)).error).toBeNull()
+  test('ana sayfalarda yatay taşma yok', async ({ page }) => {
+    test.setTimeout(60_000)
+    await signIn(page, 'broker@example.test')
+    await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
+    const routes = [
+      ['/', 'Görevler'], ['/gorevler', 'Görevler'], ['/gosterim/yeni', 'Gösterim ekle'],
+      ['/musteriler', 'Müşteriler'], ['/arsalar', 'Arsalar'], ['/menu', 'Menü'],
+      ['/portfoyler', 'Portföyler'], ['/takvim', 'Takvim'], ['/muteahhitler', 'Müteahhitler'],
+      ['/ilanlar', 'Sahibinden İlanları'], ['/kazanclarim', 'Kazançlarım'], ['/pano', 'Pano'],
+      ['/satislar', 'Satış ve kiralama'], ['/onay-bekleyenler', 'Onay bekleyenler'],
+      ['/giderler', 'Ofis giderleri'], ['/sistem-hatalari', 'Sistem hataları'], ['/ayarlar', 'Ayarlar'],
+    ]
+    for (const [path, title] of routes) {
+      await test.step(path, async () => {
+        await page.goto(path)
+        await expect(page.getByRole('heading', { name: title, exact: true, level: 1 })).toBeVisible()
+        await expect(page.getByRole('status').filter({ hasText: /yükleniyor/i })).toHaveCount(0)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), path)
+          .toBeLessThanOrEqual(0)
+      })
     }
   })
 })
