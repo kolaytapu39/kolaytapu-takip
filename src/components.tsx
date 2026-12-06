@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { displayDate, listingTitle, outcomes, phoneMask } from './lib/format'
 import type { Showing } from './types'
@@ -147,4 +147,38 @@ export function ChoiceGroup({ legend, items, selected, choose, segment = false }
       <span>{label}</span>
     </label>,
   )}</div></fieldset>
+}
+
+
+export function SelectionSheet({ title, open, onClose, children }: {
+  title: string
+  open: boolean
+  onClose: () => void
+  children: ReactNode
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  useLayoutEffect(() => {
+    const element = dialog.current
+    if (!open || !element) return
+    const { scrollX, scrollY } = window
+    const body = document.body
+    body.style.setProperty('--sheet-scroll-top', `-${scrollY}px`)
+    body.classList.add('sheet-scroll-lock')
+    element.showModal()
+    return () => {
+      if (element.open) element.close()
+      body.classList.remove('sheet-scroll-lock')
+      body.style.removeProperty('--sheet-scroll-top')
+      window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' })
+    }
+  }, [open])
+
+  return <dialog ref={dialog} className="selection-sheet" aria-labelledby={titleId} onClose={onClose}>
+    <div className="selection-sheet-heading">
+      <h2 id={titleId}>{title}</h2>
+      <button type="button" className="secondary" onClick={onClose}>Kapat</button>
+    </div>
+    {open && children}
+  </dialog>
 }

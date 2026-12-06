@@ -1,8 +1,8 @@
-import { useCallback, useId, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import * as api from './lib/api'
 import { day, displayDate, listingTitle, localDateTime, money, outcomes, phoneMask, propertyStatuses } from './lib/format'
-import { ChoiceGroup, Details, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, ShowingRow, useQuery, useSave } from './components'
+import { ChoiceGroup, Details, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, SelectionSheet, ShowingRow, useQuery, useSave } from './components'
 import { PropertyCover } from './property-card'
 import { MyPerformance } from './dashboard'
 import { CalendarTodayCard } from './calendar'
@@ -95,25 +95,21 @@ function ShowingSummary({ row }: { row: OfficeShowing }) {
 interface Selection { id: string; label: string; cover?: string | null; meta?: string }
 
 function ShowingForm({ row, profile }: { row?: Showing; profile: Profile }) {
-  const propertyDialog = useRef<HTMLDialogElement>(null)
-  const [pickerOpen, setPickerOpen] = useState(false)
-  function openPicker() {
-    propertyDialog.current?.showModal()
-    setPickerOpen(true)
-  }
+  const [propertyPickerOpen, setPropertyPickerOpen] = useState(false)
+  const [customerPickerOpen, setCustomerPickerOpen] = useState(false)
+  const openPropertyPicker = () => setPropertyPickerOpen(true)
+  const openCustomerPicker = () => setCustomerPickerOpen(true)
   const navigate = useNavigate()
   const save = useSave()
   const [locationMode, setLocationMode] = useState(row && !row.portfoy_id ? 'outside' : 'portfolio')
   const [customerMode, setCustomerMode] = useState('existing')
   const [property, setProperty] = useState<Selection | null>(() => row?.portfoy_id ? { id: row.portfoy_id, label: listingTitle(row.portfoy?.baslik ?? 'Seçili portföy') } : null)
   const [customer, setCustomer] = useState<Selection | null>(() => row ? { id: row.musteri_id, label: row.musteri?.ad_soyad ?? 'Seçili müşteri' } : null)
-  const [customerSearch, setCustomerSearch] = useState('')
   const [interest, setInterest] = useState(String(row?.ilgi ?? 3))
   const [outcome, setOutcome] = useState<Outcome>(row?.sonuc ?? 'dusunuyor')
   const [reminder, setReminder] = useState(Boolean(row?.takip_tarihi))
   const [preset, setPreset] = useState(row?.takip_tarihi ? 'custom' : '')
   const [followUp, setFollowUp] = useState(row?.takip_tarihi ?? '')
-  const loadCustomers = useCallback((offset: number) => api.customers({ search: customerSearch }, offset), [customerSearch])
 
   function submit(event: FormEvent<HTMLFormElement>) {
     const form = event.currentTarget
@@ -151,25 +147,19 @@ function ShowingForm({ row, profile }: { row?: Showing; profile: Profile }) {
     <Heading title={row ? 'Gösterimi düzenle' : 'Gösterim ekle'} context={row ? displayDate(row.tarih) : undefined} />
     <form className="form" onSubmit={submit}>
       <section className="panel form">
-        {customer && customerMode === 'existing' ? <h2>Müşteri</h2> : <ChoiceGroup legend="Müşteri" items={{ existing: 'Kayıtlı müşteri', new: 'Yeni müşteri' }} selected={customerMode} choose={setCustomerMode} />}
+        <ChoiceGroup legend="Müşteri" items={{ existing: 'Kayıtlı müşteri', new: 'Yeni müşteri' }} selected={customerMode} choose={setCustomerMode} />
         {customerMode === 'new' ? <>
           <Field label="Ad soyad" name="ad_soyad" required /><PhoneField required />
-        </> : customer ? <SelectionLabel selection={customer} clear={() => setCustomer(null)} /> : <>
-          <Search label="Müşteri adı veya telefonu ara" value={customerSearch} setValue={setCustomerSearch} />
-          <PagedList key={customerSearch} interactive load={loadCustomers} empty="Müşteri bulunamadı." render={item =>
-            <li key={item.id}><button type="button" onClick={() => setCustomer({ id: item.id, label: item.ad_soyad })}>
-              <strong>{item.ad_soyad}</strong><span>{phoneMask(item.telefon)}</span>
-            </button></li>
-          } />
-        </>}
+        </> : customer ? <SelectionLabel selection={customer} change={openCustomerPicker} /> :
+          <button type="button" className="secondary justify-self-start" aria-haspopup="dialog" onClick={openCustomerPicker}>Müşteri seç</button>}
       </section>
       <section className="panel form">
         {property && locationMode === 'portfolio' ? <h2>Gösterilen ev</h2>
           : <ChoiceGroup legend="Gösterilen ev" items={{ portfolio: 'Portföy', outside: 'Ofis dışı ev' }}
             selected={locationMode} choose={setLocationMode} segment />}
         {locationMode === 'outside' ? <Field label="Ofis dışı adres" name="disaridan_adres" defaultValue={row?.disaridan_adres ?? ''} required /> :
-          property ? <SelectionLabel selection={property} property clear={openPicker} /> :
-            <button type="button" className="secondary justify-self-start" aria-haspopup="dialog" onClick={openPicker}>Portföy seç</button>}
+          property ? <SelectionLabel selection={property} property change={openPropertyPicker} /> :
+            <button type="button" className="secondary justify-self-start" aria-haspopup="dialog" onClick={openPropertyPicker}>Portföy seç</button>}
       </section>
       <section className="panel form">
         <ChoiceGroup legend="Müşterinin ilgisi" items={{ 1: 'Yok', 2: 'Az', 3: 'Orta', 4: 'İyi', 5: 'Çok' }} segment selected={interest} choose={setInterest} />
@@ -197,8 +187,18 @@ function ShowingForm({ row, profile }: { row?: Showing; profile: Profile }) {
       {save.error && <Notice error>{save.error}</Notice>}
       <div className="save-bar"><button className="primary" disabled={save.busy}>{save.busy ? 'Kaydediliyor…' : 'Gösterimi kaydet'}</button></div>
     </form>
-    <ShowingPropertyPicker dialog={propertyDialog} profile={profile} open={pickerOpen}
-      onClose={() => setPickerOpen(false)} select={setProperty} />
+    <SelectionSheet title="Gösterilen ev" open={propertyPickerOpen} onClose={() => setPropertyPickerOpen(false)}>
+      <ShowingPropertyOptions profile={profile} select={selection => {
+        setProperty(selection)
+        setPropertyPickerOpen(false)
+      }} />
+    </SelectionSheet>
+    <SelectionSheet title="Müşteri seç" open={customerPickerOpen} onClose={() => setCustomerPickerOpen(false)}>
+      <ShowingCustomerOptions select={selection => {
+        setCustomer(selection)
+        setCustomerPickerOpen(false)
+      }} />
+    </SelectionSheet>
   </>
 }
 
@@ -214,24 +214,21 @@ function propertyPickerPreference(key: string, fallback: string) {
   }
 }
 
-function ShowingPropertyPicker({ dialog, profile, open, onClose, select }: {
-  dialog: React.RefObject<HTMLDialogElement | null>
-  profile: Profile
-  open: boolean
-  onClose: () => void
-  select: (selection: Selection) => void
-}) {
-  const titleId = useId()
-  return <dialog ref={dialog} className="showing-property-sheet" aria-labelledby={titleId} onClose={onClose}>
-    <div className="page-heading">
-      <h2 id={titleId}>Gösterilen ev</h2>
-      <button type="button" className="secondary" onClick={() => dialog.current?.close()}>Kapat</button>
+function ShowingCustomerOptions({ select }: { select: (selection: Selection) => void }) {
+  const [search, setSearch] = useState('')
+  const load = useCallback((offset: number) => api.customers({ search }, offset), [search])
+  return <>
+    <div className="selection-sheet-filters">
+      <Search label="Müşteri adı veya telefonu ara" value={search} setValue={setSearch} />
     </div>
-    {open && <ShowingPropertyOptions profile={profile} select={selection => {
-      select(selection)
-      dialog.current?.close()
-    }} />}
-  </dialog>
+    <div className="selection-sheet-scroll" key={search}>
+      <PagedList interactive load={load} empty="Müşteri bulunamadı." render={item =>
+        <li key={item.id}><button type="button" onClick={() => select({ id: item.id, label: item.ad_soyad })}>
+          <span className="selection-sheet-text"><strong>{item.ad_soyad}</strong><small>{phoneMask(item.telefon)}</small></span>
+        </button></li>
+      } />
+    </div>
+  </>
 }
 
 function ShowingPropertyOptions({ profile, select }: { profile: Profile; select: (selection: Selection) => void }) {
@@ -258,47 +255,51 @@ function ShowingPropertyOptions({ profile, select }: { profile: Profile; select:
     }
   }
 
-  return <div className="form">
-    <div className="showing-property-advisors">
-      <ChoiceGroup legend="Danışman" items={{ mine: 'Benim', ...names, all: 'Tümü' }} selected={selectedAdvisor}
-        choose={value => { setAdvisor(value); remember('advisor', value) }} />
-    </div>
-    {error && <Notice error>{error}</Notice>}
-    <ChoiceGroup legend="Sırala" segment items={propertySorts} selected={sort} choose={value => {
-      if (value === 'price-asc' || value === 'price-desc' || value === 'newest') {
-        setSort(value)
-        remember('sort', value)
-      }
-    }} />
-    <Search label="Portföy no, başlık veya mahalle ara" value={search} setValue={setSearch} />
-    <label className="switch-label"><input type="checkbox" role="switch" checked={sold}
-      onChange={event => setSold(event.target.checked)} />Satılanları da göster</label>
-    <PagedList key={JSON.stringify([advisorId, search, sort, sold])} interactive load={load}
-      empty="Portföy bulunamadı." render={row => {
-        const cover = row.kapak_yolu
-        const label = listingTitle(row.baslik)
-        const name = (row.sorumlu_id === profile.id ? profile.ad_soyad : names[row.sorumlu_id ?? ''])
-          ?? row.ilan_danisman_adi ?? 'Danışman atanmamış'
-        const meta = [row.portfoy_no, row.fiyat === null ? 'Fiyat belirtilmemiş' : money(row.fiyat), name].join(' · ')
-        return <li key={row.id}><button type="button" onClick={() => select({ id: row.id, label, cover, meta })}>
-          <span className={'showing-property-option' + (row.durum === 'aktif' ? '' : ' is-closed')}>
-            <PropertyCover path={cover} />
-            <span><strong>{label}</strong><small className="muted">{meta}</small>
-              {row.durum !== 'aktif' && <small className="muted">{propertyStatuses[row.durum]}</small>}</span>
-          </span>
-        </button></li>
+  return <>
+    <div className="selection-sheet-filters form">
+      <div className="showing-property-advisors">
+        <ChoiceGroup legend="Danışman" items={{ mine: 'Benim', ...names, all: 'Tümü' }} selected={selectedAdvisor}
+          choose={value => { setAdvisor(value); remember('advisor', value) }} />
+      </div>
+      {error && <Notice error>{error}</Notice>}
+      <ChoiceGroup legend="Sırala" segment items={propertySorts} selected={sort} choose={value => {
+        if (value === 'price-asc' || value === 'price-desc' || value === 'newest') {
+          setSort(value)
+          remember('sort', value)
+        }
       }} />
-  </div>
+      <Search label="Portföy no, başlık veya mahalle ara" value={search} setValue={setSearch} />
+      <label className="switch-label"><input type="checkbox" role="switch" checked={sold}
+        onChange={event => setSold(event.target.checked)} />Satılanları da göster</label>
+    </div>
+    <div className="selection-sheet-scroll" key={JSON.stringify([advisorId, search, sort, sold])}>
+      <PagedList interactive load={load}
+        empty="Portföy bulunamadı." render={row => {
+          const cover = row.kapak_yolu
+          const label = listingTitle(row.baslik)
+          const name = (row.sorumlu_id === profile.id ? profile.ad_soyad : names[row.sorumlu_id ?? ''])
+            ?? row.ilan_danisman_adi ?? 'Danışman atanmamış'
+          const meta = [row.portfoy_no, row.fiyat === null ? 'Fiyat belirtilmemiş' : money(row.fiyat), name].join(' · ')
+          return <li key={row.id}><button type="button" onClick={() => select({ id: row.id, label, cover, meta })}>
+            <span className={'showing-property-option' + (row.durum === 'aktif' ? '' : ' is-closed')}>
+              <PropertyCover path={cover} />
+              <span className="selection-sheet-text"><strong>{label}</strong><small className="muted">{meta}</small>
+                {row.durum !== 'aktif' && <small className="muted">{propertyStatuses[row.durum]}</small>}</span>
+            </span>
+          </button></li>
+        }} />
+    </div>
+  </>
 }
 
-function SelectionLabel({ selection, clear, property = false }: {
-  selection: Selection; clear: () => void; property?: boolean
+function SelectionLabel({ selection, change, property = false }: {
+  selection: Selection; change: () => void; property?: boolean
 }) {
   return <div className="selection">
     {property ? <PropertyCover path={selection.cover} /> : <span className="avatar" aria-hidden="true">
       {selection.label.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('tr')}
     </span>}
     <span><strong>{selection.label}</strong>{selection.meta && <small className="muted">{selection.meta}</small>}</span>
-    <button type="button" className="secondary" aria-haspopup={property ? 'dialog' : undefined} onClick={clear}>Değiştir</button>
+    <button type="button" className="secondary" aria-haspopup="dialog" onClick={change}>Değiştir</button>
   </div>
 }

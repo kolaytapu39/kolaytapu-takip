@@ -47,7 +47,8 @@ test('danışman ilk şifresini değiştirir, takip, gösterim, takvim ve satı�
   await page.getByRole('link', { name: 'Gösterim', exact: true }).click()
   await page.getByRole('radio', { name: 'Ofis dışı ev', exact: true }).check()
   await page.getByLabel('Ofis dışı adres').fill('Takvim Test Adresi')
-  await page.getByRole('button', { name: /Aranacak Müşteri/ }).click()
+  await page.getByRole('button', { name: 'Müşteri seç', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Müşteri seç' }).getByRole('button', { name: /Aranacak Müşteri/ }).click()
   await page.getByText('+ Ayrıntılar', { exact: true }).click()
   const date = (await page.getByLabel('Gösterim tarihi ve saati (Türkiye)').inputValue()).slice(0, 10)
   await page.getByLabel('Gösterim tarihi ve saati (Türkiye)').fill(date + 'T12:00')
@@ -238,7 +239,8 @@ test('açılışta hızlı görev eklenir, gösterimde görev yalnız istenirse 
 
   async function saveShowing(remind: boolean) {
     await page.getByRole('link', { name: 'Gösterim', exact: true }).click()
-    await page.getByRole('button', { name: /Ofis Müşterisi/ }).click()
+    await page.getByRole('button', { name: 'Müşteri seç', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Müşteri seç' }).getByRole('button', { name: /Ofis Müşterisi/ }).click()
     await page.getByRole('button', { name: 'Portföy seç', exact: true }).click()
     await page.getByRole('dialog', { name: 'Gösterilen ev' }).getByRole('button', { name: /Merkez Test Dairesi/ }).click()
     const toggle = page.getByRole('switch', { name: 'Görev olarak hatırlat' })
@@ -551,4 +553,75 @@ test('gösterim portföy seçicisi danışman, arama ve fiyat tercihlerini uygul
   } finally {
     if (data) expect((await broker.from('portfoyler').delete().in('id', data.map(row => row.id))).error).toBeNull()
   }
+})
+
+test.describe('mobil seçim pencereleri', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test('portföy listesi küçük kapakla bağımsız kayar ve sayfanın konumunu korur', async ({ page }) => {
+    const broker = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+    expect((await broker.auth.signInWithPassword({ email: 'broker@example.test', password })).error).toBeNull()
+    const fixture = crypto.randomUUID()
+    const coverPath = fixture + '.jpg'
+    const listing = await broker.from('sahibinden_ilanlar').insert({
+      kaynak_kodu: fixture, baslik: 'Mobil test ilanı', kapak_yolu: coverPath,
+    }).select('id').single()
+    expect(listing.error).toBeNull()
+
+    try {
+      const rows = Array.from({ length: 20 }, (_, index) => ({
+        baslik: 'Mobil test için uzun portföy başlığı ' + (index + 1),
+        kategori: 'konut', islem_tipi: 'satilik', durum: 'aktif', fiyat: index, mahalle: fixture,
+        sorumlu_id: '00000000-0000-4000-8000-000000000001',
+        sahibinden_ilan_id: index === 0 ? listing.data!.id : null,
+      }))
+      expect((await broker.from('portfoyler').insert(rows)).error).toBeNull()
+      await page.route('**/storage/v1/object/public/**/' + coverPath, route => route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#78736b"/></svg>',
+      }))
+      await signIn(page, 'broker@example.test')
+      await page.goto('/gosterim/yeni')
+      await page.getByText('+ Ayrıntılar', { exact: true }).click()
+      await page.evaluate(() => window.scrollTo(0, 100))
+      const openPicker = page.getByRole('button', { name: 'Portföy seç', exact: true })
+      await openPicker.scrollIntoViewIfNeeded()
+      const pageScroll = await page.evaluate(() => window.scrollY)
+      expect(pageScroll).toBeGreaterThan(0)
+
+      const background = page.locator('main h1')
+      const backgroundTop = await background.evaluate(element => element.getBoundingClientRect().top)
+      await openPicker.click()
+      const picker = page.getByRole('dialog', { name: 'Gösterilen ev' })
+      const search = picker.getByRole('searchbox')
+      await search.fill(fixture)
+      await picker.getByRole('radio', { name: 'Fiyat ↑ (en düşük)', exact: true }).check()
+      const list = picker.locator('.selection-sheet-scroll')
+      await expect(list.getByRole('listitem')).toHaveCount(20)
+      const cover = list.locator('.property-cover img').first()
+      await expect(cover).toBeVisible()
+      await expect.poll(() => cover.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1200)
+      const size = (await cover.boundingBox())!
+      expect(size.width).toBeLessThanOrEqual(64)
+      expect(size.height).toBeLessThanOrEqual(48)
+
+      const searchTop = (await search.boundingBox())!.y
+      await list.hover()
+      await page.mouse.wheel(0, 430)
+      await expect.poll(() => list.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+      expect((await search.boundingBox())!.y).toBe(searchTop)
+      await page.mouse.move(4, 120)
+      await page.mouse.wheel(0, 700)
+      await expect(page.locator('body')).toHaveCSS('position', 'fixed')
+      expect(await background.evaluate(element => element.getBoundingClientRect().top)).toBeCloseTo(backgroundTop)
+      await picker.getByRole('button', { name: 'Kapat', exact: true }).click()
+      await expect(picker).toBeHidden()
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(pageScroll)
+    } finally {
+      expect((await broker.from('portfoyler').delete().eq('mahalle', fixture)).error).toBeNull()
+      expect((await broker.from('sahibinden_ilanlar').delete().eq('id', listing.data!.id)).error).toBeNull()
+    }
+  })
 })

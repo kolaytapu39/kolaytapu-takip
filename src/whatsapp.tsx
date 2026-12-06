@@ -1,27 +1,18 @@
 import { fillWhatsAppTemplate } from './lib/whatsapp-template'
 import { whatsappNumber } from './lib/format'
-import { useCallback, useId, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useState, type FormEvent } from 'react'
 import * as api from './lib/api'
-import { Field, formValues, Notice, PagedList, useSave } from './components'
+import { Field, formValues, Notice, PagedList, SelectionSheet, useSave } from './components'
 import type { WhatsAppContact, WhatsAppTemplate } from './types'
 
 export function WhatsAppButton({ contact, advisorName }: { contact: WhatsAppContact; advisorName: string }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const titleId = useId()
   const [open, setOpen] = useState(false)
 
   return <>
-    <button className="secondary" type="button" aria-haspopup="dialog" onClick={() => {
-      dialog.current?.showModal()
-      setOpen(true)
-    }}>WhatsApp</button>
-    <dialog ref={dialog} className="whatsapp-sheet" aria-labelledby={titleId} onClose={() => setOpen(false)}>
-      <div className="page-heading">
-        <h2 id={titleId}>WhatsApp mesajı</h2>
-        <button className="secondary" type="button" onClick={() => dialog.current?.close()}>Kapat</button>
-      </div>
-      {open && <WhatsAppComposer contact={contact} advisorName={advisorName} />}
-    </dialog>
+    <button className="secondary" type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>WhatsApp</button>
+    <SelectionSheet title="WhatsApp mesajı" open={open} onClose={() => setOpen(false)}>
+      <WhatsAppComposer contact={contact} advisorName={advisorName} />
+    </SelectionSheet>
   </>
 }
 
@@ -34,16 +25,20 @@ function WhatsAppComposer({ contact, advisorName }: { contact: WhatsAppContact; 
     setMessage(fillWhatsAppTemplate(template.metin, contact, advisorName))
   }
 
-  return <div className="form">
-    <PagedList load={api.whatsappTemplates} interactive empty="Aktif WhatsApp şablonu yok." render={template =>
-      <li key={template.id}><button type="button" aria-pressed={selected === template.id}
-        className={selected === template.id ? 'whatsapp-selected' : undefined}
-        onClick={() => choose(template)}>{template.baslik}</button></li>
-    } />
-    <label>Mesaj<textarea rows={5} value={message} onChange={event => setMessage(event.target.value)} /></label>
-    {message.trim() && <a className="secondary" target="_blank" rel="noopener noreferrer"
-      href={`https://wa.me/${whatsappNumber(contact.telefon)}?text=${encodeURIComponent(message)}`}>WhatsApp'ta aç</a>}
-  </div>
+  return <>
+    <div className="selection-sheet-scroll">
+      <PagedList load={api.whatsappTemplates} interactive empty="Aktif WhatsApp şablonu yok." render={template =>
+        <li key={template.id}><button type="button" aria-pressed={selected === template.id}
+          className={selected === template.id ? 'whatsapp-selected' : undefined}
+          onClick={() => choose(template)}><span className="selection-sheet-text"><strong>{template.baslik}</strong></span></button></li>
+      } />
+    </div>
+    {selected && <div className="selection-sheet-footer form">
+      <label>Mesaj<textarea rows={3} value={message} onChange={event => setMessage(event.target.value)} /></label>
+      {message.trim() && <a className="secondary" target="_blank" rel="noopener noreferrer"
+        href={`https://wa.me/${whatsappNumber(contact.telefon)}?text=${encodeURIComponent(message)}`}>WhatsApp'ta aç</a>}
+    </div>}
+  </>
 }
 
 export function WhatsAppSettings() {
