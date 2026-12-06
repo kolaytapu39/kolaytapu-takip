@@ -7,6 +7,7 @@ import { PropertyCardContent, propertyAdvisor } from './property-card'
 import { MyPerformance } from './dashboard'
 import { CalendarTodayCard } from './calendar'
 import { DeleteButton } from './records'
+import { TodayTasks } from './tasks'
 import { FollowUpCard } from './follow-ups'
 import { WhatsAppButton } from './whatsapp'
 import type { OfficeShowing, Profile, Showing, Outcome } from './types'
@@ -15,6 +16,7 @@ export function Today({ profile, today, refreshCount }: { profile: Profile; toda
   const load = useCallback((offset: number) => api.myTodayShowings(profile.id, offset), [profile.id])
   return <>
     <FollowUpCard profile={profile} today={today} refreshCount={refreshCount} />
+    <TodayTasks advisor={profile.id} today={today} refreshCount={refreshCount} />
     <CalendarTodayCard />
     <Heading title="Bugün"><Link className="primary" to="/gosterim/yeni">+ Gösterim ekle</Link></Heading>
     <p className="muted today-date">{displayDate(today)}</p>

@@ -278,6 +278,7 @@ export interface ExportSheet {
 }
 
 export interface ExportRecords {
+  tasks: Task[]
   customers: (Customer & { created_at: string })[]
   showings: Showing[]
   properties: (PropertyWithListing & PropertyOwner & { created_at: string })[]
@@ -306,3 +307,30 @@ export type DueCustomer = WhatsAppContact & Pick<Customer, 'id' | 'butce_min' | 
   sonraki_takip: string
   danisman: Pick<Profile, 'ad_soyad'> | null
 }
+
+export interface Task {
+  id: string
+  danisman_id: string
+  olusturan_id: string | null
+  baslik: string
+  notlar: string | null
+  tarih: string
+  saat: string | null
+  hatirlat_dk: 0 | 5 | 15 | 30 | 60 | 120 | 1440
+  hatirlatma_aktif: boolean
+  oncelik: 'normal' | 'yuksek'
+  tamamlandi: boolean
+  tamamlanma_zamani: string | null
+  musteri_id: string | null
+  portfoy_id: string | null
+  hatirlatma_gonderildi: string | null
+  created_at: string
+  updated_at: string
+  gorev_atayan_adi: string | null
+  danisman: Pick<Profile, 'ad_soyad'> | null
+  musteri: Pick<Customer, 'ad_soyad'> | null
+  portfoy: Pick<Property, 'baslik' | 'portfoy_no'> | null
+}
+
+export type TaskInput = Pick<Task, 'baslik'> & Partial<Pick<Task,
+  'danisman_id' | 'notlar' | 'tarih' | 'saat' | 'hatirlat_dk' | 'hatirlatma_aktif' | 'oncelik' | 'musteri_id' | 'portfoy_id'>>

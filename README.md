@@ -107,3 +107,11 @@ Supabase **SQL Editor** üzerinden [0009_whatsapp_sablonlari.sql](supabase/migra
 **Bugün aranacaklar** kartı ve sekme rozeti, Türkiye saatine göre vadesi gelen aktif müşterileri gösterir. Danışman kendi müşterilerini, broker tümünü görür. **Ertele** seçilen süreyi bugünden itibaren hesaplar. **Tamamlandı** takip tarihini temizler. WhatsApp mesajını açmadan önce düzenleyebilirsiniz.
 
 Yetkiyi denemek için danışman A’nın aktif bir müşterisinin takip tarihini bugüne ayarlayın. Danışman B ile Bugün kartında ve rozette bu kaydın sayılmadığını, müşteri detay bağlantısında telefon ve notlara erişilemediğini ve Ayarlar’da şablon yönetiminin görünmediğini doğrulayın. Broker hesabıyla kaydın danışman adıyla göründüğünü ve şablonların düzenlenebildiğini kontrol edin.
+
+### Görevler ve takvim hatırlatmaları
+
+Supabase SQL Editor’de [0011_gorevler.sql](supabase/migrations/0011_gorevler.sql) dosyasını önceki migration’ların ardından çalıştırın. **Görevler** sekmesinde bir gün seçin ve **+ Görev** ile tarih, saat, hatırlatma, öncelik ve isteğe bağlı bağlantıları kaydedin. Hızlı ekleme kutusuna yazıp Enter'a basarak seçili güne saatsiz görev ekleyebilirsiniz. Bugün ekranı ve sekme rozeti, kendi bugünkü ve geciken açık görevlerinizi gösterir.
+
+**iPhone takvimime ekle** seçeneğiyle takvim dosyasını açıp etkinliği Takvim'e kaydedin. Saatli etkinlikler 30 dakika sürer. Saatsiz etkinlikler tüm gün görünür. Hatırlatmayı telefonun takvim uygulaması verir. Görev düzenlendiğinde takvimdeki etkinliği de güncelleyin. **Google Takvim** bağlantısı etkinlik düzenleyicisini açar ve hatırlatmayı Google Takvim'de seçebilirsiniz.
+
+Broker, danışman görünümünü değiştirebilir, **Kime** alanından görev atayabilir ve **Ayarlar → Excel'e aktar → Hepsini indir** ile çalışma kitabının **Görevler** sayfasını alabilir.
