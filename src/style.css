@@ -192,3 +192,15 @@ legend { @apply mb-2 font-semibold; }
 .dashboard-advisors { @apply md:hidden; }
 .office-user + .office-user { @apply border-t border-neutral-200 pt-4; }
 .tabbar-more-button.tabbar-mobile-active { @apply max-md:border-gold max-md:text-gold; }
+
+.tab-icon { @apply relative; }
+.tab-count { @apply absolute -top-1 -right-3 min-w-5 rounded-full bg-gold px-1 text-center text-[11px] leading-5 text-coal; }
+
+.whatsapp-sheet {
+  @apply fixed inset-x-0 top-auto bottom-0 mx-auto max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl;
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+.whatsapp-sheet::backdrop { @apply bg-black/50; }
+.whatsapp-sheet .choices button.whatsapp-selected { @apply bg-amber-100 font-semibold; }
+.inline-check { @apply flex min-h-11 items-center gap-2; }
+.inline-check input { @apply min-h-0 size-5; }

@@ -99,3 +99,11 @@ Yeni bir Supabase kurulumunda [0007_ofis_gosterimleri.sql](supabase/migrations/0
 1. Danışman A olarak **Diğer → Satışlar** ekranını açın. Yalnızca kendi satışlarınızı ve satış formunda kendi müşterilerinizi gördüğünüzü kontrol edin.
 2. Bir satışı **Tamamlandı** durumuyla kaydedin. Portföyün işlem tipine göre **Satıldı** veya **Kiralandı** olduğunu doğrulayın. Aynı satışın düzenleme adresini danışman olarak açtığınızda kayıt salt okunur olmalıdır. Satış tablosuna danışman oturumuyla doğrudan UPDATE de RLS tarafından engellenmelidir.
 3. Broker olarak aynı kaydı açıp düzenleyin. **Pano** ve **Ayarlar → Excel’e aktar** bölümlerinin açıldığını, danışman hesabında bu bölümlere erişilemediğini doğrulayın.
+
+## Takip hatırlatmaları ve WhatsApp
+
+Supabase **SQL Editor** üzerinden [0009_whatsapp_sablonlari.sql](supabase/migrations/0009_whatsapp_sablonlari.sql) dosyasını önceki migration’ların ardından bir kez çalıştırın. Dört hazır şablon eklenir. Broker, **Ayarlar → WhatsApp şablonları** bölümünden bunları yönetebilir.
+
+**Bugün aranacaklar** kartı ve sekme rozeti, Türkiye saatine göre vadesi gelen aktif müşterileri gösterir. Danışman kendi müşterilerini, broker tümünü görür. **Ertele** seçilen süreyi bugünden itibaren hesaplar. **Tamamlandı** takip tarihini temizler. WhatsApp mesajını açmadan önce düzenleyebilirsiniz.
+
+Yetkiyi denemek için danışman A’nın aktif bir müşterisinin takip tarihini bugüne ayarlayın. Danışman B ile Bugün kartında ve rozette bu kaydın sayılmadığını, müşteri detay bağlantısında telefon ve notlara erişilemediğini ve Ayarlar’da şablon yönetiminin görünmediğini doğrulayın. Broker hesabıyla kaydın danışman adıyla göründüğünü ve şablonların düzenlenebildiğini kontrol edin.
