@@ -2,6 +2,7 @@ const zone = 'Europe/Istanbul'
 const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' })
 const timeFormat = new Intl.DateTimeFormat('tr-TR', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const dateFormat = new Intl.DateTimeFormat('tr-TR', { timeZone: zone, dateStyle: 'medium' })
+const weekdayDateFormat = new Intl.DateTimeFormat('tr-TR', { timeZone: zone, dateStyle: 'full' })
 const dateTimeFormat = new Intl.DateTimeFormat('tr-TR', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' })
 const currency = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 })
 
@@ -17,6 +18,10 @@ export function shiftDay(date: string, offset: number) {
 
 export function day(offset = 0) {
   return shiftDay(istanbulDay(), offset)
+}
+
+export function displayWeekdayDate(date: string) {
+  return weekdayDateFormat.format(new Date(date + 'T12:00:00Z'))
 }
 
 export function istanbulMidnight(date: string) {

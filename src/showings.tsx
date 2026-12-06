@@ -12,11 +12,13 @@ import { FollowUpCard } from './follow-ups'
 import { WhatsAppButton } from './whatsapp'
 import type { OfficeShowing, Profile, Showing, Outcome } from './types'
 
-export function Today({ profile, today, refreshCount }: { profile: Profile; today: string; refreshCount: () => void }) {
+export function Today({ profile, today, tomorrowCount, refreshCount }: {
+  profile: Profile; today: string; tomorrowCount: number | null; refreshCount: () => void
+}) {
   const load = useCallback((offset: number) => api.myTodayShowings(profile.id, offset), [profile.id])
   return <>
     <FollowUpCard profile={profile} today={today} refreshCount={refreshCount} />
-    <TodayTasks advisor={profile.id} today={today} refreshCount={refreshCount} />
+    <TodayTasks advisor={profile.id} today={today} tomorrowCount={tomorrowCount} refreshCount={refreshCount} />
     <CalendarTodayCard />
     <Heading title="Bugün"><Link className="primary" to="/gosterim/yeni">+ Gösterim ekle</Link></Heading>
     <p className="muted today-date">{displayDate(today)}</p>

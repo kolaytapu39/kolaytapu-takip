@@ -307,12 +307,12 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
     return () => { current = false }
   }, [today, advisor, countKey])
 
-  const [taskCount, setTaskCount] = useState<number | null>(null)
+  const [taskCounts, setTaskCounts] = useState<{ vadesi_gelen: number; yarin: number } | null>(null)
   useEffect(() => {
     let current = true
-    api.dueTaskCount(today, profile.id).then(
-      value => { if (current) setTaskCount(value) },
-      () => { if (current) setTaskCount(null) },
+    api.openTaskCounts(today).then(
+      value => { if (current) setTaskCounts(value) },
+      () => { if (current) setTaskCounts(null) },
     )
     return () => { current = false }
   }, [today, profile.id, countKey])
@@ -344,7 +344,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
       <Routes>
         <Route index element={<>
           {location.state?.passwordSetupCompleted && <Notice>iPhone'da Safari &gt; Paylaş &gt; Ana Ekrana Ekle ile uygulamayı kur</Notice>}
-          <Today profile={profile} today={today} refreshCount={refreshCount} />
+          <Today profile={profile} today={today} tomorrowCount={taskCounts?.yarin ?? null} refreshCount={refreshCount} />
         </>} />
         <Route path="portfoyler" element={<Properties />} />
         <Route path="portfoyler/yeni" element={<PropertyPage profile={profile} />} />
@@ -359,7 +359,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="satislar/:id" element={<SalePage profile={profile} />} />
         <Route path="satislar/:id/duzenle" element={<SalePage profile={profile} edit />} />
         {broker && <Route path="pano" element={<Dashboard />} />}
-        <Route path="gorevler" element={<TasksPage profile={profile} today={today} refreshCount={refreshCount} />} />
+        <Route path="gorevler" element={<TasksPage key={location.search} startTomorrow={new URLSearchParams(location.search).get('gun') === 'yarin'} profile={profile} today={today} refreshCount={refreshCount} />} />
         <Route path="takvim" element={<CalendarPage advisorId={profile.id} />} />
         <Route path="gosterim/yeni" element={<ShowingPage profile={profile} />} />
         <Route path="gosterim/:id/kaydedildi" element={<ShowingSaved profile={profile} />} />
@@ -377,7 +377,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </main>
-    <BottomNav key={location.pathname} broker={broker} dueCount={count} taskCount={taskCount} />
+    <BottomNav key={location.pathname} broker={broker} dueCount={count} taskCount={taskCounts?.vadesi_gelen ?? null} />
   </>
 }
 

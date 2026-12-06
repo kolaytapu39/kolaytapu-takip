@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { displayDate, shiftDay } from '../../src/lib/format'
+import { day, displayDate, displayWeekdayDate, shiftDay } from '../../src/lib/format'
 
 const password = 'Yerel-Test-2026!'
 
@@ -120,6 +120,7 @@ test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve ta
   await editor.locator('select[name="hatirlat"]').selectOption('15')
   await editor.getByLabel('Not', { exact: true }).fill('Belgeleri hazırla')
   await editor.getByRole('button', { name: 'Kaydet', exact: true }).click()
+  const upcoming = page.getByRole('region', { name: /^Yaklaşan görevler/ })
   const row = page.getByRole('listitem').filter({ hasText: title })
   await expect(row).toBeVisible()
 
@@ -133,7 +134,7 @@ test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve ta
   expect(ics).toContain('DESCRIPTION:Belgeleri hazırla')
 
   await row.getByRole('button', { name: 'Yarına ertele' }).click()
-  await expect(row).toHaveCount(0)
+  await expect(upcoming.getByRole('listitem').filter({ hasText: title })).toBeVisible()
   const calendar = page.getByRole('region', { name: 'Görev takvimi' })
   if (today.slice(0, 7) !== tomorrow.slice(0, 7)) {
     await calendar.getByRole('button', { name: 'Sonraki ay' }).click()
@@ -148,4 +149,32 @@ test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve ta
   await row.getByRole('button', { name: 'Sil', exact: true }).click()
   await page.getByRole('dialog', { name: 'Görevi sil' }).getByRole('button', { name: 'Sil', exact: true }).click()
   await expect(row).toHaveCount(0)
+})
+
+test('yarına eklenen açık görev Bugün ve Yaklaşan görevler üzerinden bulunur', async ({ page }) => {
+  const tomorrow = day(1)
+  await signIn(page, 'danisman-b@example.test')
+  await page.getByRole('navigation', { name: 'Ana menü' }).getByRole('link', { name: /Görevler/ }).click()
+
+  const upcoming = page.getByRole('region', { name: 'Yaklaşan görevler · Yarın (' + displayWeekdayDate(tomorrow) + ')' })
+  await expect(upcoming.getByText('Yarın için görev yok')).toBeVisible()
+  await upcoming.getByRole('button', { name: '+ Yarına görev ekle' }).click()
+  const editor = page.getByRole('dialog', { name: 'Görev ekle' })
+  const title = 'Yarın için portföyü kontrol et'
+  await expect(editor.getByLabel('Tarih', { exact: true })).toHaveValue(tomorrow)
+  await editor.getByLabel('Başlık', { exact: true }).fill(title)
+  await editor.getByLabel('Saat (isteğe bağlı)').fill('09:30')
+  await editor.getByRole('button', { name: 'Kaydet', exact: true }).click()
+  const row = upcoming.getByRole('listitem').filter({ hasText: title })
+  await expect(row).toContainText('09:30')
+  await expect(row.getByRole('button', { name: 'iPhone takvimime ekle' })).toBeVisible()
+
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Yarın: 1 görev' }).click()
+  const calendar = page.getByRole('region', { name: 'Görev takvimi' })
+  await expect(calendar.getByRole('button', { name: new RegExp('^' + displayDate(tomorrow)) })).toHaveAttribute('aria-pressed', 'true')
+  const tomorrowRow = page.getByRole('listitem').filter({ hasText: title })
+  await tomorrowRow.getByRole('button', { name: 'Sil', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Görevi sil' }).getByRole('button', { name: 'Sil', exact: true }).click()
+  await expect(tomorrowRow).toHaveCount(0)
 })
