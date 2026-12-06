@@ -79,6 +79,12 @@ test('danışman ilk şifresini değiştirir, takip, gösterim, takvim ve satı�
 test('broker Pano, hata kaydı, temizleme ve Excel indirmeyi kullanır', async ({ page }) => {
   await signIn(page, 'broker@example.test')
   await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
+  const advisorFilter = page.getByRole('combobox', { name: /^Danışman/ })
+  await expect(advisorFilter.locator('option').first()).toHaveText('Test Broker')
+  await page.getByRole('button', { name: '+ Görev', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: 'Görev ekle' })
+  await expect(editor.getByRole('combobox', { name: /^Kime/ }).locator('option').first()).toHaveText('Test Broker')
+  await editor.getByRole('button', { name: 'Vazgeç', exact: true }).click()
   const logged = page.waitForResponse(response => response.url().endsWith('/rest/v1/hata_kayitlari') && response.request().method() === 'POST')
   await page.evaluate(() => {
     const error = new Error('Tarayıcı hata kayıt testi')
@@ -117,6 +123,8 @@ test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve ta
 
   await page.getByRole('button', { name: '+ Görev', exact: true }).click()
   const editor = page.getByRole('dialog', { name: 'Görev ekle' })
+  await expect(editor.getByLabel('Kime')).toHaveValue('Danışman B')
+  await expect(editor.getByLabel('Kime')).not.toBeEditable()
   const today = await editor.getByLabel('Tarih', { exact: true }).inputValue()
   const tomorrow = shiftDay(today, 1)
   const title = 'Takvim için görev'
@@ -219,7 +227,8 @@ test('açılışta hızlı görev eklenir, gösterimde görev yalnız istenirse 
   async function saveShowing(remind: boolean) {
     await page.getByRole('link', { name: 'Gösterim', exact: true }).click()
     await page.getByRole('button', { name: /Ofis Müşterisi/ }).click()
-    await page.getByRole('button', { name: /Merkez Test Dairesi/ }).click()
+    await page.getByRole('button', { name: 'Portföy seç', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Gösterilen ev' }).getByRole('button', { name: /Merkez Test Dairesi/ }).click()
     const toggle = page.getByRole('switch', { name: 'Görev olarak hatırlat' })
     await expect(toggle).not.toBeChecked()
     if (remind) {
@@ -324,10 +333,29 @@ test('danışmanın satışı broker onayıyla kazanca geçer ve düzeltme gerek
     await page.getByRole('button', { name: /Ofis Müşterisi/ }).click()
     await page.getByLabel('Satış tutarı (TL)', { exact: true }).fill('200000')
     await page.getByLabel('Alıcı komisyonu (TL)', { exact: true }).fill('4000')
-    await expect(page.getByLabel('Danışman payı (%)')).not.toBeEditable()
+    await expect(page.getByLabel('Danışman payı (%)')).toHaveCount(0)
     await expect(page.getByLabel('Durum').locator('option', { hasText: 'Tamamlandı' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Satışı kaydet' }).click()
     await expect(page.getByRole('heading', { name: 'Satış detayı' })).toBeVisible()
+    const saleURL = page.url()
+    await expect(page.getByText('Kazancınız onaydan sonra belirlenecek', { exact: true })).toBeVisible()
+    await expectPrivateCommissions(page)
+    await page.getByRole('link', { name: 'Düzenle', exact: true }).click()
+    await expectPrivateCommissions(page)
+    await page.getByLabel('Not', { exact: true }).fill('Kapora bilgisi güncellendi.')
+    await page.getByRole('button', { name: 'Satışı kaydet' }).click()
+    await expect(page.getByText('Kapora bilgisi güncellendi.')).toBeVisible()
+    await page.goto('/satislar')
+    await expect(page.getByRole('heading', { name: 'Satış ve kiralama' })).toBeVisible()
+    await expect(page.getByRole('link', { name: new RegExp(title) })).toBeVisible()
+    await expectPrivateCommissions(page)
+    await page.goto('/')
+    await page.getByText('Bugünkü ofis işleri', { exact: true }).click()
+    await expect(page.getByText('Kazancınız', { exact: true })).toBeVisible()
+    await expectPrivateCommissions(page)
+    await page.goto('/ayarlar')
+    await expect(page.getByRole('heading', { name: 'Ayarlar' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Hepsini indir (.xlsx)' })).toHaveCount(0)
     await page.goto('/menu')
     await page.getByRole('link', { name: /Kazançlarım · Bu ay/ }).click()
     const pending = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Onay bekleyen', exact: true }) })
@@ -344,12 +372,21 @@ test('danışmanın satışı broker onayıyla kazanca geçer ve düzeltme gerek
     await brokerPage.getByRole('button', { name: 'Onayla ve tamamla' }).click()
     await expect(brokerPage.getByRole('heading', { name: 'Satış detayı' })).toBeVisible()
 
+    await expect(brokerPage.getByText('Ofis payı', { exact: true })).toBeVisible()
+    await expect(brokerPage.getByText('Toplam komisyon', { exact: true })).toBeVisible()
+    await brokerPage.goto('/kazanclarim')
+    await expect(brokerPage.getByText('Ofis payı', { exact: false })).toBeVisible()
+    await expect(brokerPage.getByText('Toplam komisyon', { exact: true })).toBeVisible()
+    await brokerPage.goto(saleURL)
     await page.reload()
     await expect(page.locator('.earnings-total')).toHaveText('₺2.000')
+    await expectPrivateCommissions(page)
     await expect(pending.getByRole('link', { name: new RegExp(title) })).toHaveCount(0)
     const sale = page.getByRole('link', { name: title, exact: true })
     await expect(sale).toBeVisible()
     await sale.click()
+    await expect(page.getByText('Kazancınız ₺2.000', { exact: true })).toBeVisible()
+    await expectPrivateCommissions(page)
     await expect(page.getByRole('link', { name: /^(Düzenle|Düzelt)$/ })).toHaveCount(0)
 
     await brokerPage.getByRole('link', { name: 'Düzelt', exact: true }).click()
@@ -362,9 +399,137 @@ test('danışmanın satışı broker onayıyla kazanca geçer ve düzeltme gerek
     await expect(page.locator('.earnings-total')).toHaveText('₺2.400')
     await page.getByText('Düzeltildi', { exact: true }).click()
     await expect(page.getByText('Komisyon mutabakatı güncellendi.', { exact: true })).toBeVisible()
-    await expect(page.getByText('Satıcı komisyonu · ₺1.000 → ₺2.000')).toBeVisible()
+    await expect(page.getByText('Kazancınız · ₺2.000 → ₺2.400')).toBeVisible()
+    await expectPrivateCommissions(page)
   } finally {
     await brokerPage.close()
     if (property) await broker.from('portfoyler').delete().eq('id', property.id)
+  }
+})
+
+
+async function expectPrivateCommissions(page: Page) {
+  const fields = /Ofis payı|Toplam komisyon|Alıcı komisyonu|Satıcı komisyonu|Kiracı komisyonu|Mal sahibi komisyonu|Danışman payı/
+  await expect(page.getByText(fields)).toHaveCount(0)
+  await expect(page.getByLabel(fields)).toHaveCount(0)
+}
+
+test('danışman kiralama girer, broker onaylar ve kira kazancı dönemde görünür', async ({ page, browser }) => {
+  const broker = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  expect((await broker.auth.signInWithPassword({ email: 'broker@example.test', password })).error).toBeNull()
+  const title = 'Kiralama Akışı Test Dairesi'
+  const { data: property, error } = await broker.from('portfoyler')
+    .insert({ baslik: title, kategori: 'konut', islem_tipi: 'kiralik' }).select('id').single()
+  expect(error).toBeNull()
+  const brokerPage = await browser.newPage()
+
+  try {
+    await signIn(page, 'danisman-b@example.test')
+    await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
+    await page.goto('/satislar/yeni')
+    await page.getByRole('radio', { name: 'Kiralama', exact: true }).check()
+    await page.getByRole('button', { name: new RegExp(title) }).click()
+    await page.getByRole('button', { name: /Ofis Müşterisi/ }).click()
+    await page.getByLabel('Aylık kira (TL)', { exact: true }).fill('12000')
+    await page.getByLabel('Kiracı komisyonu (TL)', { exact: true }).fill('7500')
+    await page.getByLabel('Sözleşme tarihi').fill(day())
+    await expect(page.getByLabel('Tapu tarihi')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Kiralamayı kaydet' }).click()
+    await expect(page.getByRole('heading', { name: 'Kiralama detayı' })).toBeVisible()
+    await expectPrivateCommissions(page)
+
+    await signIn(brokerPage, 'broker@example.test')
+    await expect(brokerPage.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
+    await brokerPage.goto('/onay-bekleyenler')
+    await brokerPage.getByRole('link', { name: new RegExp(title + '.*Kiralama') }).click()
+    await expect(brokerPage.getByRole('heading', { name: 'Kiralamayı onayla' })).toBeVisible()
+    await expect(brokerPage.getByLabel('Aylık kira (TL)', { exact: true })).toHaveValue('12000')
+    await expect(brokerPage.getByLabel('Sözleşme tarihi')).toHaveValue(day())
+    await brokerPage.getByLabel('Danışman payı (%)').fill('40')
+    await brokerPage.getByRole('button', { name: 'Onayla ve tamamla' }).click()
+    await expect(brokerPage.getByRole('heading', { name: 'Kiralama detayı' })).toBeVisible()
+
+    await page.goto('/kazanclarim')
+    await expect(page.getByText('Satıştan ₺0 · Kiralamadan ₺3.000', { exact: true })).toBeVisible()
+    await expect(page.getByText('Kiralama · Kazancınız ₺3.000', { exact: true })).toBeVisible()
+    await expectPrivateCommissions(page)
+    await page.getByRole('link', { name: title, exact: true }).click()
+    await expect(page.getByText('Kazancınız ₺3.000', { exact: true })).toBeVisible()
+
+    await page.goto('/ayarlar')
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Satış ve kiralamamı indir (.xlsx)' }).click()
+    expect((await download).suggestedFilename()).toMatch(/^KolayTapu_Satis_ve_Kiralama_\d{4}-\d{2}-\d{2}\.xlsx$/)
+    await expectPrivateCommissions(page)
+
+    await brokerPage.goto('/pano')
+    await expect(brokerPage.getByRole('columnheader', { name: 'Satış adedi' })).toBeVisible()
+    await expect(brokerPage.getByRole('columnheader', { name: 'Kiralama adedi' })).toBeVisible()
+  } finally {
+    await brokerPage.close()
+    if (property) await broker.from('portfoyler').delete().eq('id', property.id)
+  }
+})
+
+
+test('gösterim portföy seçicisi danışman, arama ve fiyat tercihlerini uygular', async ({ page }) => {
+  const broker = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  expect((await broker.auth.signInWithPassword({ email: 'broker@example.test', password })).error).toBeNull()
+  const advisorA = '00000000-0000-4000-8000-000000000002'
+  const advisorB = '00000000-0000-4000-8000-000000000003'
+  const low = 'Seçici Uygun Daire'
+  const high = 'Seçici Yüksek Daire'
+  const unpriced = 'Seçici Fiyatsız Daire'
+  const own = 'Seçici Kendi Dairesi'
+  const sold = 'Seçici Satılan Daire'
+  const fixture = { kategori: 'konut', islem_tipi: 'satilik', durum: 'aktif', mahalle: 'İstiklal', sorumlu_id: advisorA }
+  const { data, error } = await broker.from('portfoyler').insert([
+    { ...fixture, baslik: high, fiyat: 750000 },
+    { ...fixture, baslik: low, fiyat: 250000 },
+    { ...fixture, baslik: unpriced, fiyat: null },
+    { ...fixture, baslik: sold, durum: 'satildi', fiyat: 100000 },
+    { ...fixture, baslik: own, sorumlu_id: advisorB, fiyat: 450000 },
+  ]).select('id,portfoy_no,baslik')
+  expect(error).toBeNull()
+
+  try {
+    await signIn(page, 'danisman-b@example.test')
+    await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
+    await page.goto('/gosterim/yeni')
+    const picker = page.getByRole('dialog', { name: 'Gösterilen ev' })
+    const openPicker = () => page.getByRole('button', { name: 'Portföy seç', exact: true }).click()
+    await openPicker()
+    await expect(picker.getByRole('radio', { name: 'Benim', exact: true })).toBeChecked()
+    await expect(picker.getByRole('button', { name: new RegExp(own) })).toBeVisible()
+    await expect(picker.getByRole('button', { name: new RegExp(low) })).toHaveCount(0)
+
+    await picker.getByRole('radio', { name: 'Danışman A', exact: true }).check()
+    const search = picker.getByRole('searchbox')
+    await search.fill('istiklal')
+    const titles = picker.locator('.showing-property-option strong')
+    await picker.getByRole('radio', { name: 'Fiyat ↑ (en düşük)', exact: true }).check()
+    await expect(titles).toHaveText([low, high, unpriced])
+    await picker.getByRole('radio', { name: 'Fiyat ↓ (en yüksek)', exact: true }).check()
+    await expect(titles).toHaveText([high, low, unpriced])
+    await picker.getByRole('switch', { name: 'Satılanları da göster' }).check()
+    await expect(titles).toHaveText([high, low, unpriced, sold])
+    const listingNo = data!.find(row => row.baslik === low)!.portfoy_no
+    await search.fill(listingNo.toLowerCase())
+    await expect(titles).toHaveText([low])
+
+    await page.reload()
+    await openPicker()
+    await expect(picker.getByRole('radio', { name: 'Danışman A', exact: true })).toBeChecked()
+    await expect(picker.getByRole('radio', { name: 'Fiyat ↓ (en yüksek)', exact: true })).toBeChecked()
+    await expect(titles).toHaveText([high, low, unpriced])
+    await picker.getByRole('button', { name: new RegExp(high) }).click()
+    await expect(picker).toBeHidden()
+    await expect(page.getByText(high, { exact: true })).toBeVisible()
+  } finally {
+    if (data) await broker.from('portfoyler').delete().in('id', data.map(row => row.id))
   }
 })

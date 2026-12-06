@@ -18,10 +18,11 @@ function metrics(data: Performance, advisor?: string) {
     showings: showings.length,
     customers: scoped(data.customers).length,
     offers: showings.filter(row => row.sonuc === 'teklif_verdi').length,
-    sales: sales.length,
+    sales: sales.filter(row => row.islem_tipi === 'satis').length,
+    rentals: sales.filter(row => row.islem_tipi === 'kiralama').length,
     turnover: sales.reduce((sum, row) => sum + row.tutar, 0),
-    commissions: sales.reduce((sum, row) => sum + row.toplam_komisyon, 0),
-    office: sales.reduce((sum, row) => sum + row.ofis_payi, 0),
+    commissions: sales.reduce((sum, row) => sum + (row.toplam_komisyon ?? 0), 0),
+    office: sales.reduce((sum, row) => sum + (row.ofis_payi ?? 0), 0),
     earnings: sales.reduce((sum, row) => sum + row.danisman_hakedis, 0),
     presentations: scoped(data.presentations).length,
     lastShowing: showings.reduce((last, row) => row.tarih > last ? row.tarih : last, ''),
@@ -32,21 +33,22 @@ const showings = { key: 'showings', label: 'Gösterim', format: integer.format }
 const customers = { key: 'customers', label: 'Yeni müşteri', format: integer.format } as const
 const offers = { key: 'offers', label: 'Teklif', format: integer.format } as const
 const sales = { key: 'sales', label: 'Satış adedi', format: integer.format } as const
+const rentals = { key: 'rentals', label: 'Kiralama adedi', format: integer.format } as const
 const turnover = { key: 'turnover', label: 'Ciro', format: money } as const
 const commissions = { key: 'commissions', label: 'Toplam komisyon', format: money } as const
 const office = { key: 'office', label: 'Ofis payı', format: money } as const
 const earnings = { key: 'earnings', label: 'Hakediş', format: money } as const
 const presentations = { key: 'presentations', label: 'Kat karşılığı sunum', format: integer.format } as const
 
-const dashboardMetrics = [showings, customers, offers, sales, turnover, commissions, office, presentations]
-const advisorMetrics = [showings, customers, offers, sales, turnover, commissions, earnings, presentations]
+const dashboardMetrics = [showings, customers, offers, sales, rentals, turnover, commissions, office, presentations]
+const advisorMetrics = [showings, customers, offers, sales, rentals, turnover, commissions, earnings, presentations]
 
 export function MyPerformance({ advisor }: { advisor: string }) {
   const load = useCallback(() => api.performance(monthRange(), advisor), [advisor])
   const { data, error } = useQuery(load)
   const values = data && metrics(data)
   return <section className="panel"><h2>Bu ay performansım</h2>
-    {values ? <Details entries={[showings, customers, offers, sales, earnings].map(item => [item.label, item.format(values[item.key])])} /> :
+    {values ? <Details entries={[showings, customers, offers, sales, rentals, { ...earnings, label: 'Kazancınız' }].map(item => [item.label, item.format(values[item.key])])} /> :
       <Notice error={Boolean(error)}>{error ?? 'Performans yükleniyor…'}</Notice>}
   </section>
 }

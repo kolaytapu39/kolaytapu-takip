@@ -17,8 +17,15 @@ export function earningsMonths(rows: EarningsMonth[], period: DayRange) {
   for (let offset = 0; ; offset++) {
     const ay = monthRange(period.start, offset).start
     if (ay >= period.end) return months
-    months.push(byMonth.get(ay) ?? { ay, satis_adedi: 0, danisman_hakedis: 0, ofis_payi: 0, toplam_komisyon: 0 })
+    months.push(byMonth.get(ay) ?? { ay, satis_adedi: 0, danisman_hakedis: 0, ofis_payi: null, toplam_komisyon: null, satis_hakedis: 0, kiralama_hakedis: 0 })
   }
+}
+
+export function earningsByOperation(rows: EarningsMonth[]) {
+  return rows.reduce(({ sales, rentals }, row) => ({
+    sales: sales + row.satis_hakedis,
+    rentals: rentals + row.kiralama_hakedis,
+  }), { sales: 0, rentals: 0 })
 }
 
 export function earningsChange(current: number, previous: number) {

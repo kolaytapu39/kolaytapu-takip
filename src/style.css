@@ -288,9 +288,9 @@ small.muted { display: block; }
 .daily-activity { margin-top: var(--space-4); }
 .daily-activity > summary { padding-block: 0; line-height: 44px; }
 .daily-activity > section { margin-block: var(--space-3); }
-.task-dialog, .whatsapp-sheet { position: fixed; inset: 0; margin: auto; width: calc(100% - 32px); max-width: 500px; max-height: 85dvh; overflow-y: auto; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--card); }
-.task-dialog::backdrop, .whatsapp-sheet::backdrop { background: rgb(0 0 0 / 55%); }
-.whatsapp-sheet { inset: auto 0 0; padding-bottom: max(var(--space-4), env(safe-area-inset-bottom)); }
+.task-dialog, .whatsapp-sheet, .showing-property-sheet { position: fixed; inset: 0; margin: auto; width: calc(100% - 32px); max-width: 500px; max-height: 85dvh; overflow-y: auto; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--card); }
+.task-dialog::backdrop, .whatsapp-sheet::backdrop, .showing-property-sheet::backdrop { background: rgb(0 0 0 / 55%); }
+.whatsapp-sheet, .showing-property-sheet { inset: auto 0 0; padding-bottom: max(var(--space-4), env(safe-area-inset-bottom)); }
 .whatsapp-sheet .choices button.whatsapp-selected { background: var(--ink); color: var(--card); }
 
 .listing-grid { @apply mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3; }
@@ -401,3 +401,8 @@ small.muted { display: block; }
 .earnings-bar-track { display: flex; align-items: end; width: 60%; height: 100%; border-bottom: 1px solid var(--ink); }
 .earnings-bar { display: block; width: 100%; background: var(--ink); }
 .earnings-bar[data-peak="true"] { background: var(--accent); }
+
+.showing-property-advisors .chips { flex-wrap: nowrap; overflow-x: auto; padding: var(--space-1); }
+.showing-property-advisors .chip { flex: none; white-space: nowrap; }
+.showing-property-option { display: flex; align-items: center; gap: var(--space-3); }
+.showing-property-option.is-closed { opacity: .72; }

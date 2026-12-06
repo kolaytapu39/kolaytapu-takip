@@ -56,7 +56,7 @@ function BrokerMenu() {
   const { data, error } = useQuery(api.recentSystemErrorCount)
   const pending = useQuery(api.pendingSaleCount)
   return <MenuGroup title="Broker" items={[
-    ['/pano', 'Pano'], ['/satislar', 'Satışlar ve komisyon'],
+    ['/pano', 'Pano'], ['/satislar', 'Satış ve kiralama'],
     ['/onay-bekleyenler', 'Onay bekleyenler', pending.error, pending.data],
     ['/sistem-hatalari', 'Sistem hataları', error ?? (data === undefined ? 'Özet yükleniyor…' : `Son 7 gün · ${data} hata`)],
   ]} />
@@ -267,12 +267,15 @@ function Settings({ profile, nameChanged }: { profile: Profile; nameChanged: (na
       </form>
       {profile.rol === 'broker' && <>
         <OfficeUsers profile={profile} />
-        <ExcelExport />
+        <ExcelExport broker />
         <WhatsAppSettings />
 
         <Link className="secondary justify-self-start" to="/ayarlar/sahibinden">Sahibinden'den İçe Aktar</Link>
       </>}
-      {profile.rol !== 'broker' && <Link className="secondary" to="/satislar">Satışlar ve komisyon</Link>}
+      {profile.rol !== 'broker' && <>
+        <Link className="secondary" to="/satislar">Satış ve kiralama</Link>
+        <ExcelExport broker={false} />
+      </>}
       <p className="muted">Uygulama sürümü {appVersion}</p>
     </div>
   </>
@@ -360,7 +363,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="musteriler/:id" element={<CustomerPage profile={profile} />} />
         <Route path="musteriler/:id/duzenle" element={<CustomerPage edit profile={profile} />} />
         <Route path="kazanclarim" element={<Earnings profile={profile} />} />
-        {broker && <Route path="onay-bekleyenler" element={<PendingSales queue />} />}
+        {broker && <Route path="onay-bekleyenler" element={<PendingSales queue broker />} />}
         {broker && <Route path="onay-bekleyenler/:id" element={<SalePage profile={profile} approve />} />}
         <Route path="satislar" element={<Sales profile={profile} />} />
         <Route path="satislar/yeni" element={<SalePage profile={profile} />} />
