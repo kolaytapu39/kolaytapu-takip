@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { Blob } from 'node:buffer'
 import { env } from 'node:process'
 import { URL } from 'node:url'
 import { randomUUID } from 'node:crypto'
@@ -363,5 +364,38 @@ test('gider ve düzenli ödeme CRUD işlemleri ile RPC’leri yalnız broker kul
   } finally {
     success(await broker.from('giderler').delete().eq('kalem_id', template.id))
     success(await broker.from('gider_kalemleri').delete().eq('id', template.id))
+  }
+})
+
+test('özel takvim dosyalarını yalnız kendi klasöründeki oturum sahibi yönetir', async () => {
+  const owner = client()
+  success(await owner.auth.signInWithPassword({ email: 'danisman-a@example.test', password: 'Yerel-Test-2026!' }))
+  const file = randomUUID() + '.ics'
+  const path = advisorA + '/' + file
+  const absent = advisorA + '/' + randomUUID() + '.ics'
+  const calendar = owner.storage.from('takvim')
+  const options = { contentType: 'text/calendar; charset=utf-8', upsert: true }
+  const ics = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n'
+  const payload = new Blob([ics], { type: options.contentType })
+
+  success(await calendar.upload(path, payload, options))
+  try {
+    success(await calendar.upload(path, payload, options))
+    assert.equal(await success(await calendar.download(path)).text(), ics)
+    assert.ok(success(await calendar.createSignedUrl(path, 300)).signedUrl)
+    assert.equal((await globalThis.fetch(calendar.getPublicUrl(path).data.publicUrl)).ok, false)
+
+    for (const account of [advisor, broker, anon]) {
+      const other = account.storage.from('takvim')
+      assert.ok((await other.upload(absent, payload, options)).error)
+      assert.ok((await other.upload(path, payload, options)).error)
+      assert.ok((await other.download(path)).error)
+      assert.ok((await other.createSignedUrl(path, 300)).error)
+      await other.remove([path])
+      assert.equal(await success(await calendar.download(path)).text(), ics)
+    }
+    assert.ok((await anon.storage.from('takvim').upload(advisorB + '/' + file, payload, options)).error)
+  } finally {
+    success(await calendar.remove([path]))
   }
 })

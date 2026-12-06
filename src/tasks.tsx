@@ -4,7 +4,7 @@ import { Field, formValues, Heading, Notice, PagedList, Select, useQuery, useSav
 import * as api from './lib/api'
 import { daysBetween, displayDate, displayWeekdayDate, listingTitle, monthRange, quickTaskTime, shiftDay } from './lib/format'
 import { Icon } from './icon'
-import { googleTaskUrl, openTaskCalendar } from './lib/task-calendar'
+import { googleTaskUrl, taskIcs } from './lib/task-calendar'
 import type { Profile, Task } from './types'
 
 const weekdays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
@@ -363,6 +363,38 @@ function TaskWeek({ start, selected, today, advisor, choose, revision }: {
   </>
 }
 
+function TaskCalendarAction({ task, userId }: { task: Task; userId: string }) {
+  const save = useSave()
+  const [readyUrl, setReadyUrl] = useState<string>()
+
+  function prepare() {
+    setReadyUrl(undefined)
+    void save.run(async () => {
+      const url = await api.publishTaskCalendar(userId, task.id, taskIcs(task))
+      const standalone = (navigator as Navigator & { standalone?: boolean }).standalone ||
+        window.matchMedia('(display-mode: standalone)').matches
+      if (standalone) {
+        window.location.href = url
+      } else {
+        const tab = window.open(url, '_blank')
+        if (tab) tab.opener = null
+        else setReadyUrl(url)
+      }
+    })
+  }
+
+  return <div className="form">
+    <div className="task-actions">
+      <button type="button" className="secondary" disabled={save.busy} onClick={prepare}>
+        {save.busy ? 'Hazırlanıyor…' : 'iPhone takvimime ekle'}
+      </button>
+      <a className="secondary" href={googleTaskUrl(task)} target="_blank" rel="noreferrer">Google Takvim'e ekle</a>
+      {readyUrl && <a className="secondary" href={readyUrl} target="_blank" rel="noopener noreferrer">Takvim dosyasını aç</a>}
+    </div>
+    {save.error && <Notice error>{save.error}</Notice>}
+  </div>
+}
+
 export function TaskEditPage({ profile, today, refreshCount }: {
   profile: Profile; today: string; refreshCount: () => void
 }) {
@@ -385,10 +417,9 @@ export function TaskEditPage({ profile, today, refreshCount }: {
       <div className="task-actions">
         {!task.tamamlandi && task.tarih !== shiftDay(today, 1) && <button className="secondary" disabled={save.busy}
           onClick={() => void save.run(async () => { await api.updateTask(task.id, { tarih: shiftDay(today, 1) }); done() })}>Yarına ertele</button>}
-        <button className="secondary" onClick={() => openTaskCalendar(task)}>iPhone takvimime ekle</button>
-        <a className="secondary" href={googleTaskUrl(task)} target="_blank" rel="noreferrer">Google Takvim</a>
         <button className="danger" onClick={() => setDeleting(true)}>Sil</button>
       </div>
+      <TaskCalendarAction key={task.id} task={task} userId={profile.id} />
       <div className="task-links">
         {task.musteri && <Link to={'/musteriler/' + task.musteri_id}>{task.musteri.ad_soyad}</Link>}
         {task.portfoy && <Link to={'/portfoyler/' + task.portfoy_id}>{listingTitle(task.portfoy.baslik)}</Link>}

@@ -929,6 +929,24 @@ export async function tasks(filters: TaskFilters, offset: number): Promise<Page<
   return { items, next: items.length === pageSize ? offset + pageSize : null }
 }
 
+const taskCalendarFiles = supabase.storage.from('takvim')
+
+export async function publishTaskCalendar(userId: string, taskId: string, ics: string) {
+  const path = `${userId}/${taskId}.ics`
+  const message = 'Takvim dosyası hazırlanamadı. Tekrar deneyebilir veya Google Takvim’i kullanabilirsiniz.'
+  const contentType = 'text/calendar; charset=utf-8'
+  // Multipart yüklemede Storage, MIME izin listesini dosyanın temel türüne göre denetler.
+  const file = new Blob([ics], { type: contentType })
+  const { error: uploadError } = await taskCalendarFiles.upload(path, file, { upsert: true, contentType, cacheControl: '0' })
+  reportError('publishTaskCalendar/upload', uploadError)
+  if (uploadError) throw new Error(message)
+
+  const { data, error } = await taskCalendarFiles.createSignedUrl(path, 300)
+  reportError('publishTaskCalendar/createSignedUrl', error)
+  if (error || !data) throw new Error(message)
+  return data.signedUrl
+}
+
 export function taskCalendar(start: string, end: string, advisor?: string) {
   return allPages(async offset => {
     let query = supabase.from('gorevler').select('id,tarih,tamamlandi,danisman_id').gte('tarih', start).lt('tarih', end)

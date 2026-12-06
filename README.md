@@ -163,7 +163,7 @@ danışman A’nın şifresini değiştirir. Paketi yeniden çalıştırmadan ö
 
 Supabase SQL Editor’de [0011_gorevler.sql](supabase/migrations/0011_gorevler.sql) dosyasını önceki migration’ların ardından çalıştırın. **Görevler** sekmesinde bir gün seçin ve **+ Görev** ile tarih, saat, hatırlatma, öncelik ve isteğe bağlı bağlantıları kaydedin. Hızlı ekleme kutusuna yazıp Enter’a basarak seçili güne görev ekleyebilirsiniz. Metinde `14:00` gibi bir saat varsa görevin saatine yazılır. Görevler rozeti, kendi bugünkü ve geciken açık görevlerinizi gösterir.
 
-**iPhone takvimime ekle** seçeneğiyle takvim dosyasını açıp etkinliği Takvim'e kaydedin. Saatli etkinlikler 30 dakika sürer. Saatsiz etkinlikler tüm gün görünür. Hatırlatmayı telefonun takvim uygulaması verir. Görev düzenlendiğinde takvimdeki etkinliği de güncelleyin. **Google Takvim** bağlantısı etkinlik düzenleyicisini açar ve hatırlatmayı Google Takvim'de seçebilirsiniz.
+Önceki migration’ların ardından [0019_takvim_dosyalari.sql](supabase/migrations/0019_takvim_dosyalari.sql) dosyasını çalıştırın. **iPhone takvimime ekle**, özel Supabase alanında hazırlanan dosyayı beş dakika geçerli imzalı bağlantıyla açar. Etkinliği Takvim'e kaydedin. Saatli etkinlikler 30 dakika sürer. Saatsiz etkinlikler tüm gün görünür. Hatırlatmayı telefonun takvim uygulaması verir. Görev düzenlendiğinde takvimdeki etkinliği de güncelleyin. **Google Takvim'e ekle** bağlantısı etkinlik düzenleyicisini açar ve hatırlatmayı Google Takvim'de seçebilirsiniz.
 
 Broker, danışman görünümünü değiştirebilir, **Kime** alanından görev atayabilir ve **Ayarlar → Excel'e aktar → Hepsini indir** ile çalışma kitabının **Görevler** sayfasını alabilir.
 
