@@ -128,6 +128,9 @@ test('broker Pano, hata kaydı, temizleme ve Excel indirmeyi kullanır', async (
 })
 
 test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve tamamlar', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { value: true })
+  })
   await signIn(page, 'danisman-b@example.test')
   await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
   await expect(page.getByText('Daire dosyasını hazırla', { exact: true })).toBeVisible()
@@ -152,11 +155,29 @@ test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve ta
 
   await row.getByRole('link', { name: new RegExp(title) }).click()
   await expect(page.getByRole('heading', { name: 'Görevi düzenle' })).toBeVisible()
+  const calendarPath = '**/storage/v1/object/takvim/*/*.ics'
+  const calendarButton = page.getByRole('button', { name: 'iPhone takvimime ekle' })
+  await page.route(calendarPath, async route => {
+    await expect(page.getByRole('button', { name: 'Hazırlanıyor…' })).toBeDisabled()
+    await route.fulfill({ status: 503, json: { message: 'Storage unavailable' } })
+  }, { times: 1 })
+  await calendarButton.click()
+  await expect(page.getByRole('alert')).toContainText('Takvim dosyası hazırlanamadı.')
+  await expect(page.getByRole('link', { name: "Google Takvim'e ekle" })).toHaveAttribute('href', /^https:\/\/calendar.google.com\//)
+
   const downloadEvent = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'iPhone takvimime ekle' }).click()
+  const signing = page.waitForRequest(request => request.method() === 'POST' &&
+    request.url().includes('/storage/v1/object/sign/takvim/'))
+  await calendarButton.click()
+  expect((await signing).postDataJSON()).toMatchObject({ expiresIn: 300 })
   const download = await downloadEvent
-  expect(download.suggestedFilename()).toBe('KolayTapu_Gorev.ics')
-  const ics = await readFile(await download.path(), 'utf8')
+  const url = new URL(download.url())
+  expect(url.pathname).toMatch(/^\/storage\/v1\/object\/sign\/takvim\/00000000-0000-4000-8000-000000000003\/[\da-f-]+\.ics$/)
+  expect(url.searchParams.get('token')).toBeTruthy()
+  const response = await page.request.get(download.url())
+  expect(response.ok()).toBe(true)
+  expect(response.headers()['content-type']).toMatch(/^text\/calendar\b/i)
+  const ics = await response.text()
   expect(ics).toContain('DTSTART;TZID=Europe/Istanbul:' + today.replaceAll('-', '') + 'T143000')
   expect(ics).toContain('TRIGGER:-PT15M')
   expect(ics).toContain('DESCRIPTION:Belgeleri hazırla')

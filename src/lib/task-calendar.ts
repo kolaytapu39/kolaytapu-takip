@@ -36,7 +36,7 @@ export function taskIcs(task: Task, now = new Date()) {
   const [start, end] = eventDates(task)
   const parameter = task.saat ? ';TZID=' + zone : ';VALUE=DATE'
   return [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kolay Tapu//Gorevler//TR', 'CALSCALE:GREGORIAN',
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kolay Tapu//Gorevler//TR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     'BEGIN:VTIMEZONE', 'TZID:' + zone, 'BEGIN:STANDARD', 'DTSTART:20160907T000000',
     'TZOFFSETFROM:+0300', 'TZOFFSETTO:+0300', 'TZNAME:TRT', 'END:STANDARD', 'END:VTIMEZONE',
     'BEGIN:VEVENT', 'UID:' + task.id + '@kolaytapu',
@@ -48,28 +48,6 @@ export function taskIcs(task: Task, now = new Date()) {
       'DESCRIPTION:' + escapeText(task.baslik), 'END:VALARM'] : []),
     'END:VEVENT', 'END:VCALENDAR', '',
   ].map(foldLine).join('\r\n')
-}
-
-export function openTaskCalendar(task: Task) {
-  const url = URL.createObjectURL(new Blob([taskIcs(task)], { type: 'text/calendar;charset=utf-8' }))
-  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  if (ios) {
-    const standalone = matchMedia('(display-mode: standalone)').matches ||
-      (navigator as Navigator & { standalone?: boolean }).standalone
-    if (standalone) {
-      const tab = window.open(url, '_blank')
-      if (tab) tab.opener = null
-      else window.location.href = url
-    } else window.location.href = url
-  } else {
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'KolayTapu_Gorev.ics'
-    document.body.append(link)
-    link.click()
-    link.remove()
-  }
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 export function googleTaskUrl(task: Task) {
