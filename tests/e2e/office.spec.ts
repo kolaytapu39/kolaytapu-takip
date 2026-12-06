@@ -79,11 +79,11 @@ test('danışman ilk şifresini değiştirir, takip, gösterim, takvim ve satı�
 test('broker Pano, hata kaydı, temizleme ve Excel indirmeyi kullanır', async ({ page }) => {
   await signIn(page, 'broker@example.test')
   await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
-  const advisorFilter = page.getByLabel('Danışman', { exact: true })
+  const advisorFilter = page.getByRole('combobox', { name: /^Danışman/ })
   await expect(advisorFilter.locator('option').first()).toHaveText('Test Broker')
   await page.getByRole('button', { name: '+ Görev', exact: true }).click()
   const editor = page.getByRole('dialog', { name: 'Görev ekle' })
-  await expect(editor.getByLabel('Kime').locator('option').first()).toHaveText('Test Broker')
+  await expect(editor.getByRole('combobox', { name: /^Kime/ }).locator('option').first()).toHaveText('Test Broker')
   await editor.getByRole('button', { name: 'Vazgeç', exact: true }).click()
   const logged = page.waitForResponse(response => response.url().endsWith('/rest/v1/hata_kayitlari') && response.request().method() === 'POST')
   await page.evaluate(() => {
