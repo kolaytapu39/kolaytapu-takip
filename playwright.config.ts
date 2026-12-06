@@ -21,5 +21,7 @@ export default defineConfig({
     env: { VITE_BASE: '/', VITE_SUPABASE_URL: supabaseURL.origin },
     url: baseURL,
     timeout: 120_000,
+    stdout: 'pipe',
+    stderr: 'pipe',
   },
 })
