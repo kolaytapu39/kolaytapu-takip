@@ -150,7 +150,8 @@ export function ChoiceGroup({ legend, items, selected, choose, segment = false }
 }
 
 
-export function SelectionSheet({ title, open, onClose, children }: {
+export function SelectionSheet({ title, open, onClose, children, fullHeight = false }: {
+  fullHeight?: boolean
   title: string
   open: boolean
   onClose: () => void
@@ -174,7 +175,7 @@ export function SelectionSheet({ title, open, onClose, children }: {
     }
   }, [open])
 
-  return <dialog ref={dialog} className="selection-sheet" aria-labelledby={titleId} onClose={onClose}>
+  return <dialog ref={dialog} className={fullHeight ? 'selection-sheet property-picker-sheet' : 'selection-sheet'} aria-labelledby={titleId} onClose={onClose}>
     <div className="selection-sheet-heading">
       <h2 id={titleId}>{title}</h2>
       <button type="button" className="secondary" onClick={onClose}>Kapat</button>
