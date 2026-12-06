@@ -1,25 +1,21 @@
-import { useEffect, useState } from 'react'
-import { useLocation } from 'react-router-dom'
-import { Notice, useQuery, useSave } from './components'
+import { useState } from 'react'
+import { Heading, Notice, useQuery, useSave } from './components'
 import { clearSystemErrors, systemErrors } from './lib/api'
 import { displayDate } from './lib/format'
 
 export function SystemErrors() {
   const [revision, setRevision] = useState(0)
-  return <ErrorList key={revision} cleared={() => setRevision(value => value + 1)} />
+  return <>
+    <Heading title="Sistem hataları" />
+    <ErrorList key={revision} cleared={() => setRevision(value => value + 1)} />
+  </>
 }
 
 function ErrorList({ cleared }: { cleared: () => void }) {
   const { data, error } = useQuery(systemErrors)
-  const { hash } = useLocation()
   const save = useSave()
 
-  useEffect(() => {
-    if (hash === '#sistem-hatalari') document.getElementById('sistem-hatalari')?.scrollIntoView()
-  }, [hash])
-
   return <section id="sistem-hatalari" className="panel form">
-    <h2>Sistem hataları</h2>
     <button type="button" className="danger justify-self-start" disabled={save.busy || !data?.length}
       onClick={() => {
         if (window.confirm('Tüm sistem hata kayıtları silinsin mi?')) {

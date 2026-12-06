@@ -159,7 +159,9 @@ export interface LandDealPlot extends LandDealRecord {
   taban_oturumu_m2: number | null
   normal_kat_m2: number | null
   toplam_insaat_m2: number | null
-  sahibe_oran: number | null
+  islem_turu: 'kat_karsiligi' | 'satilik'
+  fiyat: number | null
+  talep_metni: string | null
   sahip_ad: string
   durum: 'aktif' | 'gorusmede' | 'anlasildi' | 'pasif'
 }
@@ -194,7 +196,7 @@ export interface LandDealPresentationInput {
   notlar: string | null
 }
 
-export interface LandDealPresentation extends LandDealPresentationInput {
+export interface LandDealPresentation extends LandDealPresentationInput, Pick<LandDealPlot, 'islem_turu' | 'fiyat' | 'talep_metni'> {
   id: string
   danisman_id: string
   danisman_adi: string

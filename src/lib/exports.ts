@@ -75,8 +75,9 @@ const columns: { [K in ExportKind]: Columns<ExportRecords[K][number]> } = {
     ['Arsa ID', r => r.id], ['Mahalle', r => r.mahalle], ['Ada', r => r.ada], ['Parsel', r => r.parsel], ['Arsa alanı (m²)', r => r.arsa_m2],
     ['İmar durumu', r => r.imar_durumu], ['Kat adedi', r => r.kat_adedi], ['Emsal', r => r.emsal], ['TAKS', r => r.taks],
     ['Taban oturumu (m²)', r => r.taban_oturumu_m2], ['Normal kat (m²)', r => r.normal_kat_m2], ['Toplam inşaat alanı (m²)', r => r.toplam_insaat_m2],
-    ['Sahibe oran (%)', r => r.sahibe_oran], ['Arsa sahibi', r => r.sahip_ad], ['Arsa sahibi telefonu', r => phone(r.sahip_tel)],
-    ['Talepler', r => r.talepler], ['Kaynak', r => r.kaynak], ['Durum', r => dealStatuses[r.durum]],
+    ['İşlem türü', r => r.islem_turu === 'satilik' ? 'Satılık' : 'Kat karşılığı'],
+    ['Satış fiyatı (TL)', r => r.fiyat], ['İstenen oran ve talepler', r => r.talep_metni], ['Arsa sahibi', r => r.sahip_ad], ['Arsa sahibi telefonu', r => phone(r.sahip_tel)],
+    ['Önceki talepler', r => r.talepler], ['Kaynak', r => r.kaynak], ['Durum', r => dealStatuses[r.durum]],
     ['Danışman', r => advisor(r.danisman_id)], ['Kayıt tarihi', r => date(r.created_at)], ['Notlar', r => r.notlar],
   ],
   contractors: advisor => [
@@ -88,7 +89,9 @@ const columns: { [K in ExportKind]: Columns<ExportRecords[K][number]> } = {
   ],
   presentations: advisor => [
     ['Sunum ID', r => r.id], ['Tarih', r => date(r.tarih)], ['Arsa ID', r => r.arsa_id], ['Mahalle', r => r.mahalle],
-    ['Ada', r => r.ada], ['Parsel', r => r.parsel], ['Müteahhit ID', r => r.muteahhit_id], ['Müteahhit', r => r.muteahhit_adi],
+    ['Ada', r => r.ada], ['Parsel', r => r.parsel],
+    ['Arsa işlem türü', r => r.islem_turu === 'satilik' ? 'Satılık' : 'Kat karşılığı'],
+    ['Arsa satış fiyatı (TL)', r => r.fiyat], ['Arsa talepleri', r => r.talep_metni], ['Müteahhit ID', r => r.muteahhit_id], ['Müteahhit', r => r.muteahhit_adi],
     ['Firma', r => r.firma], ['Danışman', r => advisor(r.danisman_id)], ['Sonuç', r => presentationOutcomes[r.sonuc]],
     ['Teklif oranı (%)', r => r.teklif_oran], ['Kayıt tarihi', r => date(r.created_at)], ['Notlar', r => r.notlar],
   ],

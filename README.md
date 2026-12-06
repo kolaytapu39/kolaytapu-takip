@@ -1,6 +1,6 @@
 # Kolay Tapu Takip
 
-Lüleburgaz Kolay Tapu ofisinin portföy, müşteri, gösterim ve takip kayıtları için mobil uygulama. İlk sürümde Bugün, Gösterim Ekle, Müşteriler ve Portföyler ekranları bulunur. iPhone’a Safari’den ana ekran uygulaması olarak eklenebilir.
+Lüleburgaz Kolay Tapu ofisinin portföy, müşteri, gösterim ve takip kayıtları için mobil uygulama. Uygulama Görevler ekranında açılır. Ana menüde Gösterim, Müşteriler, Arsalar ve Menü bulunur. iPhone’a Safari’den ana ekran uygulaması olarak eklenebilir.
 
 ## 1. Ücretsiz Supabase projesini oluşturun
 
@@ -48,11 +48,11 @@ Türkiye’de `*.pages.dev` adreslerine TFF kararı nedeniyle erişim engeli uyg
 1. Supabase **SQL Editor** üzerinden [0004_profil_ad.sql](supabase/migrations/0004_profil_ad.sql) dosyasını bir kez çalıştırın.
 2. Broker, Supabase panelinde **Authentication → Users → Add user → Create new user** yolunu izler. Danışmanın e-posta adresini ve geçici şifresini girer, **Auto Confirm User** seçeneğini işaretler ve hesabı oluşturur. Yeni hesabın rolü otomatik olarak `danisman` olur. Bu işlem için e-posta servisi gerekmez.
 3. Broker geçici şifreyi danışmana güvenli bir kanaldan iletir. Danışman uygulamaya e-posta adresi ve geçici şifresiyle giriş yapar.
-4. Danışman **İlk giriş: kendi şifreni belirle** ekranında ad soyadını kontrol eder ve en az 8 karakterli yeni şifresini iki kez girer. Kaydettikten sonra **Bugün** ekranı açılır. Daha sonra **Ayarlar** sayfasından ad soyadını ve şifresini değiştirebilir.
+4. Danışman **İlk giriş: kendi şifreni belirle** ekranında ad soyadını kontrol eder ve en az 8 karakterli yeni şifresini iki kez girer. Kaydettikten sonra **Görevler** ekranı açılır. Daha sonra **Ayarlar** sayfasından ad soyadını ve şifresini değiştirebilir.
 
 ### Danışman erişimini doğrulayın
 
-1. İki deneme danışmanı oluşturun. Danışman A ile giriş yapın, bir deneme portföyü ve müşteri oluşturun. Portföye bir mal sahibi adı yazın. Sonra **Gösterim+** ile müşteriyi o portföye bağlayın. Gösterimin Bugün’de, müşteri detayında ve portföy geçmişinde göründüğünü kontrol edin.
+1. İki deneme danışmanı oluşturun. Danışman A ile giriş yapın, bir deneme portföyü ve müşteri oluşturun. Portföye bir mal sahibi adı yazın. Sonra **Gösterim** ile müşteriyi o portföye bağlayın. Gösterimin **Görevler → Bugünkü ofis işleri** bölümünde, müşteri detayında ve portföy geçmişinde göründüğünü kontrol edin.
 2. Çıkış yapıp danışman B ile giriş yapın. A’nın portföyü listede görünür. Mal sahibi bilgisi ve portföyü düzenleme düğmesi görünmez. A’nın gösterimi Takvim’de ve portföy geçmişinde görünür, dokununca salt okunur özet açılır. A’nın müşterisinin ofis kartında gösterim geçmişi açılır. Müşterinin özel detay adresi ve telefonu B’ye kapalı kalır.
 3. B ile yeni müşteri eklerken A’nın deneme telefonunu girin. Telefon sahibinin bağlı olduğu danışmanın adını içeren uyarıyı görmelisiniz. Müşteri detayları gizli kalmalıdır.
 4. Broker ile giriş yapın. Müşterinin ve gösterimin göründüğünü, portföy detayında mal sahibi bilgisinin açıldığını kontrol edin. Deneme müşterisini veya portföyü broker hesabıyla silebilirsiniz.
@@ -81,10 +81,10 @@ ZIP dosyası tarayıcıda açılır. Supabase Storage'a her ilanın ilk görseli
 
 Her aktarım ofisin tam ilan listesini temsil eder. Dosyada bulunmayan ilanlar pasif olur. Bu ilanlara **İlanlar → İlan durumu → Pasif** filtresinden ulaşılır. JSON dosyasındaki **İlan no** alanı kaynak kodudur. Gerçek Sahibinden numarası varsa başlıkla eşleşen `sahibinden_danisman_eslesme` kaydından alınır. Bu tabloya broker yetkisiyle başlık, danışman adı ve varsa gerçek ilan numarası eklenebilir.
 
-## Kat karşılığı
+## Arsalar ve müteahhitler
 
 1. Supabase **SQL Editor** üzerinden [0006_kat_karsiligi.sql](supabase/migrations/0006_kat_karsiligi.sql) dosyasını, önceki migration’ların ardından bir kez çalıştırın.
-2. Alt menüden **Kat Karşılığı** bölümünü açın. Telefonda seçenek **Diğer** menüsündedir. **Arsa Sahipleri** ve **Müteahhitler** sekmelerinde **Benimkiler** ile kendi kayıtlarınızı, **Ofis** ile ortak listeyi görüntüleyin.
+2. [0013_arsa_satilik.sql](supabase/migrations/0013_arsa_satilik.sql) dosyasını önceki migration’ların ardından çalıştırın. Eski oran ve talepler bir serbest metin alanında birleştirilir. **Arsalar** ekranında **Kat karşılığı** için talepleri, **Satılık** için fiyatı girin. Müteahhitlere **Menü → Müteahhitler** üzerinden ulaşın.
 3. Detayda mahalle, arsa alanı ve arsa sahibine verilecek paya göre eşleşmeleri inceleyin. **Sunum ekle** ile görüşmeyi kaydedin. Aynı arsa ve müteahhit daha önce eşleştirilip sunum kaydı oluşturulduysa form uyarı gösterir.
 4. Yetkiyi denemek için danışman A ile telefon ve not içeren bir arsa veya müteahhit kaydedin. Danışman B ile **Ofis** listesinden detayını açın. Telefon, özel notlar ve düzenleme seçeneği görünmemeli. İki danışman sunum geçmişini görebilmeli. Broker hesabıyla telefon, notlar ve düzenleme seçeneği erişilebilir olmalı.
 
@@ -96,7 +96,7 @@ Yeni bir Supabase kurulumunda [0007_ofis_gosterimleri.sql](supabase/migrations/0
 
 Önceki migration’lardan sonra [0008_satis_tamamlanma_tarihi.sql](supabase/migrations/0008_satis_tamamlanma_tarihi.sql) dosyasını Supabase SQL Editor’de çalıştırın. Dönem özetleri tamamlanmış satış ve kiralamaları tamamlanma tarihine göre sayar. Eski tamamlanmış kayıtlarda tapu tarihi, o da boşsa migration öncesindeki son güncelleme zamanı kullanılır.
 
-1. Danışman A olarak **Diğer → Satışlar** ekranını açın. Yalnızca kendi satışlarınızı ve satış formunda kendi müşterilerinizi gördüğünüzü kontrol edin.
+1. Danışman A olarak **Menü → Ayarlar → Satışlar ve komisyon** ekranını açın. Yalnızca kendi satışlarınızı ve satış formunda kendi müşterilerinizi gördüğünüzü kontrol edin.
 2. Bir satışı **Tamamlandı** durumuyla kaydedin. Portföyün işlem tipine göre **Satıldı** veya **Kiralandı** olduğunu doğrulayın. Aynı satışın düzenleme adresini danışman olarak açtığınızda kayıt salt okunur olmalıdır. Satış tablosuna danışman oturumuyla doğrudan UPDATE de RLS tarafından engellenmelidir.
 3. Broker olarak aynı kaydı açıp düzenleyin. **Pano** ve **Ayarlar → Excel’e aktar** bölümlerinin açıldığını, danışman hesabında bu bölümlere erişilemediğini doğrulayın.
 
@@ -104,14 +104,14 @@ Yeni bir Supabase kurulumunda [0007_ofis_gosterimleri.sql](supabase/migrations/0
 
 Supabase **SQL Editor** üzerinden [0009_whatsapp_sablonlari.sql](supabase/migrations/0009_whatsapp_sablonlari.sql) dosyasını önceki migration’ların ardından bir kez çalıştırın. Dört hazır şablon eklenir. Broker, **Ayarlar → WhatsApp şablonları** bölümünden bunları yönetebilir.
 
-**Bugün aranacaklar** kartı ve sekme rozeti, Türkiye saatine göre vadesi gelen aktif müşterileri gösterir. Danışman kendi müşterilerini, broker tümünü görür. **Ertele** seçilen süreyi bugünden itibaren hesaplar. **Tamamlandı** takip tarihini temizler. WhatsApp mesajını açmadan önce düzenleyebilirsiniz.
+**Görevler → Bugünkü ofis işleri → Müşteri takipleri** bölümü, Türkiye saatine göre vadesi gelen aktif müşterileri gösterir. Danışman kendi müşterilerini, broker tümünü görür. **Ertele** seçilen süreyi bugünden itibaren hesaplar. **Tamamlandı** takip tarihini temizler. WhatsApp mesajını açmadan önce düzenleyebilirsiniz.
 
-Yetkiyi denemek için danışman A’nın aktif bir müşterisinin takip tarihini bugüne ayarlayın. Danışman B ile Bugün kartında ve rozette bu kaydın sayılmadığını, müşteri detay bağlantısında telefon ve notlara erişilemediğini ve Ayarlar’da şablon yönetiminin görünmediğini doğrulayın. Broker hesabıyla kaydın danışman adıyla göründüğünü ve şablonların düzenlenebildiğini kontrol edin.
+Yetkiyi denemek için danışman A’nın aktif bir müşterisinin takip tarihini bugüne ayarlayın. Danışman B ile müşteri takiplerinde bu kaydın görünmediğini, müşteri detay bağlantısında telefon ve notlara erişilemediğini ve Ayarlar’da şablon yönetiminin görünmediğini doğrulayın. Broker hesabıyla kaydın danışman adıyla göründüğünü ve şablonların düzenlenebildiğini kontrol edin.
 
 ## Dayanıklılık migration’ı
 
 Önceki migration’ların ardından [0010_dayaniklilik.sql](supabase/migrations/0010_dayaniklilik.sql)
-dosyasını Supabase SQL Editor’de çalıştırın. Broker, **Ayarlar → Sistem hataları** bölümünde son
+dosyasını Supabase SQL Editor’de çalıştırın. Broker, **Menü → Sistem hataları** bölümünde son
 200 kaydı görebilir ve tüm hata kayıtlarını temizleyebilir.
 
 ## Testleri yerelde çalıştırma
@@ -130,6 +130,7 @@ source <(supabase status -o env)
 set +a
 export VITE_SUPABASE_URL="$API_URL"
 export VITE_SUPABASE_ANON_KEY="$ANON_KEY"
+supabase test db
 npm run test:rls
 npx playwright install chromium
 npm run test:e2e
@@ -156,8 +157,19 @@ danışman A’nın şifresini değiştirir. Paketi yeniden çalıştırmadan ö
 
 ## Görevler ve takvim hatırlatmaları
 
-Supabase SQL Editor’de [0011_gorevler.sql](supabase/migrations/0011_gorevler.sql) dosyasını önceki migration’ların ardından çalıştırın. **Görevler** sekmesinde bir gün seçin ve **+ Görev** ile tarih, saat, hatırlatma, öncelik ve isteğe bağlı bağlantıları kaydedin. Hızlı ekleme kutusuna yazıp Enter'a basarak seçili güne saatsiz görev ekleyebilirsiniz. Bugün ekranı ve sekme rozeti, kendi bugünkü ve geciken açık görevlerinizi gösterir.
+Supabase SQL Editor’de [0011_gorevler.sql](supabase/migrations/0011_gorevler.sql) dosyasını önceki migration’ların ardından çalıştırın. **Görevler** sekmesinde bir gün seçin ve **+ Görev** ile tarih, saat, hatırlatma, öncelik ve isteğe bağlı bağlantıları kaydedin. Hızlı ekleme kutusuna yazıp Enter’a basarak seçili güne görev ekleyebilirsiniz. Metinde `14:00` gibi bir saat varsa görevin saatine yazılır. Görevler rozeti, kendi bugünkü ve geciken açık görevlerinizi gösterir.
 
 **iPhone takvimime ekle** seçeneğiyle takvim dosyasını açıp etkinliği Takvim'e kaydedin. Saatli etkinlikler 30 dakika sürer. Saatsiz etkinlikler tüm gün görünür. Hatırlatmayı telefonun takvim uygulaması verir. Görev düzenlendiğinde takvimdeki etkinliği de güncelleyin. **Google Takvim** bağlantısı etkinlik düzenleyicisini açar ve hatırlatmayı Google Takvim'de seçebilirsiniz.
 
 Broker, danışman görünümünü değiştirebilir, **Kime** alanından görev atayabilir ve **Ayarlar → Excel'e aktar → Hepsini indir** ile çalışma kitabının **Görevler** sayfasını alabilir.
+
+
+## Gösterimden takip görevi
+
+[0012_yaklasan_gorevler.sql](supabase/migrations/0012_yaklasan_gorevler.sql), [0013_arsa_satilik.sql](supabase/migrations/0013_arsa_satilik.sql) ve [0014_gosterim_gorevi.sql](supabase/migrations/0014_gosterim_gorevi.sql) dosyalarını bu sırayla uygulayın. Yeni gösterimde **Görev olarak hatırlat** kapalı başlar. Açıp tarih seçtiğinizde saatsiz görev, gösterimle birlikte kaydedilir.
+
+## Tasarım kuralları
+
+- Inter, açık zemin, beyaz kart ve ince ayırıcı kullanın. Renkleri ve ölçüleri `src/style.css` içindeki değişkenlerden alın.
+- Üç düğme türü kullanın: sarı ana eylem, beyaz kenarlıklı ikincil eylem, seçim kapsülü veya segment. Ekranda en fazla bir sarı ana eylem olsun. Silme eylemini kırmızı metinle gösterin.
+- Dokunma hedeflerini en az 44 px yapın. İnce çizgili SVG simgeleri kullanın ve yalnız simge içeren düğmelere erişilebilir ad verin.

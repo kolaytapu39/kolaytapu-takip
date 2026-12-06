@@ -13,9 +13,9 @@ export function FollowUpCard({ profile, today, refreshCount }: { profile: Profil
   const load = useCallback((offset: number) => api.dueCustomers(today, advisor, offset), [today, advisor])
 
   return <section className="panel form">
-    <h2>Bugün aranacaklar</h2>
+    <h2>Müşteri takipleri</h2>
     {notice && <Notice>{notice}</Notice>}
-    <PagedList key={`${today}-${revision}`} load={load} empty="Bugün aranacak müşteri yok 🎉" render={row =>
+    <PagedList key={`${today}-${revision}`} load={load} empty="Bekleyen müşteri takibi yok." render={row =>
       <FollowUpRow key={row.id} row={row} today={today} profile={profile} updated={changed => {
         setNotice(changed ? '' : 'Takip başka bir oturumda değişti. Liste güncellendi.')
         setRevision(value => value + 1)

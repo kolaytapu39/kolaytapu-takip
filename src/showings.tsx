@@ -3,30 +3,26 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import * as api from './lib/api'
 import { day, displayDate, listingTitle, localDateTime, money, outcomes, phoneMask } from './lib/format'
 import { ChoiceGroup, Details, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, ShowingRow, useQuery, useSave } from './components'
-import { PropertyCardContent, propertyAdvisor } from './property-card'
+import { PropertyCardContent, PropertyCover, propertyAdvisor } from './property-card'
 import { MyPerformance } from './dashboard'
 import { CalendarTodayCard } from './calendar'
 import { DeleteButton } from './records'
-import { TodayTasks } from './tasks'
 import { FollowUpCard } from './follow-ups'
 import { WhatsAppButton } from './whatsapp'
 import type { OfficeShowing, Profile, Showing, Outcome } from './types'
 
-export function Today({ profile, today, tomorrowCount, refreshCount }: {
-  profile: Profile; today: string; tomorrowCount: number | null; refreshCount: () => void
+export function DailyActivity({ profile, today, refreshCount }: {
+  profile: Profile; today: string; refreshCount: () => void
 }) {
   const load = useCallback((offset: number) => api.myTodayShowings(profile.id, offset), [profile.id])
-  return <>
+  return <details className="panel daily-activity"><summary>Bugünkü ofis işleri</summary>
     <FollowUpCard profile={profile} today={today} refreshCount={refreshCount} />
-    <TodayTasks advisor={profile.id} today={today} tomorrowCount={tomorrowCount} refreshCount={refreshCount} />
     <CalendarTodayCard />
-    <Heading title="Bugün"><Link className="primary" to="/gosterim/yeni">+ Gösterim ekle</Link></Heading>
-    <p className="muted today-date">{displayDate(today)}</p>
     {profile.rol === 'broker' ? <Link className="secondary" to="/pano">Ofis panosunu aç</Link> : <MyPerformance advisor={profile.id} />}
     <section><h2>Bugünkü gösterimlerim</h2>
       <PagedList key={today} load={load} empty="Bugün için gösterim kaydı yok." render={showing => <ShowingRow key={showing.id} showing={showing} context="today" />} />
     </section>
-  </>
+  </details>
 }
 
 export function ShowingSaved({ profile }: { profile: Profile }) {
@@ -46,7 +42,7 @@ export function ShowingSaved({ profile }: { profile: Profile }) {
       {contact && <p>{contact.ad_soyad}</p>}
       <div className="actions">
         {contact && <WhatsAppButton contact={contact} advisorName={profile.ad_soyad} />}
-        <Link className="primary" to="/">Bugün’e dön</Link>
+        <Link className="primary" to="/">Görevlere dön</Link>
       </div>
     </section>
   </>
@@ -96,7 +92,7 @@ function ShowingSummary({ row }: { row: OfficeShowing }) {
   </>
 }
 
-interface Selection { id: string; label: string }
+interface Selection { id: string; label: string; cover?: string | null; meta?: string }
 
 function ShowingForm({ row }: { row?: Showing }) {
   const navigate = useNavigate()
@@ -109,19 +105,26 @@ function ShowingForm({ row }: { row?: Showing }) {
   const [customerSearch, setCustomerSearch] = useState('')
   const [interest, setInterest] = useState(String(row?.ilgi ?? 3))
   const [outcome, setOutcome] = useState<Outcome>(row?.sonuc ?? 'dusunuyor')
-  const [followUp, setFollowUp] = useState(() => row ? row.takip_tarihi ?? '' : day(2))
+  const [reminder, setReminder] = useState(Boolean(row?.takip_tarihi))
+  const [preset, setPreset] = useState(row?.takip_tarihi ? 'custom' : '')
+  const [followUp, setFollowUp] = useState(row?.takip_tarihi ?? '')
   const { data: advisors, error: advisorError } = useQuery(api.advisors)
   const loadProperties = useCallback((offset: number) => api.properties({ search: propertySearch }, offset), [propertySearch])
   const loadCustomers = useCallback((offset: number) => api.customers({ search: customerSearch }, offset), [customerSearch])
 
   function submit(event: FormEvent<HTMLFormElement>) {
+    const form = event.currentTarget
     const v = formValues(event)
     void save.run(async () => {
       if (locationMode === 'portfolio' && !property) throw new Error('Bir portföy seçin.')
       if (locationMode === 'outside' && !v.text('disaridan_adres')) throw new Error('Ofis dışı adresi girin.')
       if (customerMode === 'existing' && !customer) throw new Error('Bir müşteri seçin.')
+      if (reminder && !followUp) throw new Error('Hatırlatma için tarih seçin.')
       const date = new Date(v.text('tarih') + ':00+03:00')
-      if (!Number.isFinite(date.valueOf())) throw new Error('Geçerli bir tarih ve saat girin.')
+      if (!Number.isFinite(date.valueOf())) {
+        form.querySelector('details')?.setAttribute('open', '')
+        throw new Error('Geçerli bir tarih ve saat girin.')
+      }
       let selectedCustomer = customer
       if (customerMode === 'new') {
         const name = v.text('ad_soyad')
@@ -134,7 +137,7 @@ function ShowingForm({ row }: { row?: Showing }) {
       const { id } = await api.saveShowing({
         musteri_id: selectedCustomer!.id, portfoy_id: locationMode === 'portfolio' ? property!.id : null,
         disaridan_adres: v.optional('disaridan_adres'), tarih: date.toISOString(), ilgi: Number(interest), sonuc: outcome,
-        musteri_yorumu: v.optional('musteri_yorumu'), teklif_tutari: v.number('teklif_tutari'), takip_tarihi: followUp || null,
+        musteri_yorumu: v.optional('musteri_yorumu'), teklif_tutari: v.number('teklif_tutari'), takip_tarihi: reminder ? followUp : null,
         notlar: v.optional('notlar'),
       }, row?.id)
       navigate(`/gosterim/${id}/kaydedildi`, { replace: true })
@@ -142,23 +145,10 @@ function ShowingForm({ row }: { row?: Showing }) {
   }
 
   return <>
-    <Heading title={row ? 'Gösterimi düzenle' : 'Gösterim ekle'} />
+    <Heading title={row ? 'Gösterimi düzenle' : 'Gösterim ekle'} context={row ? displayDate(row.tarih) : undefined} />
     <form className="form" onSubmit={submit}>
       <section className="panel form">
-        <ChoiceGroup legend="Gösterilen yer" items={{ portfolio: 'Portföy', outside: 'Ofis dışı ev' }} selected={locationMode} choose={setLocationMode} />
-        {locationMode === 'outside' ? <Field label="Ofis dışı adres" name="disaridan_adres" defaultValue={row?.disaridan_adres ?? ''} required /> :
-          property ? <SelectionLabel selection={property} clear={() => setProperty(null)} /> : <>
-            {advisorError && <Notice error>{advisorError}</Notice>}
-            <Search label="Portföy no, başlık veya mahalle ara" value={propertySearch} setValue={setPropertySearch} />
-            <PagedList key={propertySearch} interactive load={loadProperties} empty="Portföy bulunamadı." render={item =>
-              <li key={item.id}><button type="button" onClick={() => setProperty({ id: item.id, label: listingTitle(item.baslik) })}>
-                <PropertyCardContent row={item} advisor={propertyAdvisor(item, advisors)} />
-              </button></li>
-            } />
-          </>}
-      </section>
-      <section className="panel form">
-        <ChoiceGroup legend="Müşteri" items={{ existing: 'Kayıtlı müşteri', new: 'Yeni müşteri' }} selected={customerMode} choose={setCustomerMode} />
+        {customer && customerMode === 'existing' ? <h2>Müşteri</h2> : <ChoiceGroup legend="Müşteri" items={{ existing: 'Kayıtlı müşteri', new: 'Yeni müşteri' }} selected={customerMode} choose={setCustomerMode} />}
         {customerMode === 'new' ? <>
           <Field label="Ad soyad" name="ad_soyad" required /><PhoneField required />
         </> : customer ? <SelectionLabel selection={customer} clear={() => setCustomer(null)} /> : <>
@@ -171,25 +161,60 @@ function ShowingForm({ row }: { row?: Showing }) {
         </>}
       </section>
       <section className="panel form">
-        <ChoiceGroup legend="İlgi düzeyi" items={{ 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' }} selected={interest} choose={setInterest} />
+        {property && locationMode === 'portfolio' ? <h2>Gösterilen ev</h2>
+          : <ChoiceGroup legend="Gösterilen ev" items={{ portfolio: 'Portföy', outside: 'Ofis dışı ev' }}
+            selected={locationMode} choose={setLocationMode} segment />}
+        {locationMode === 'outside' ? <Field label="Ofis dışı adres" name="disaridan_adres" defaultValue={row?.disaridan_adres ?? ''} required /> :
+          property ? <SelectionLabel selection={property} property clear={() => setProperty(null)} /> : <>
+            {advisorError && <Notice error>{advisorError}</Notice>}
+            <Search label="Portföy no, başlık veya mahalle ara" value={propertySearch} setValue={setPropertySearch} />
+            <PagedList key={propertySearch} interactive load={loadProperties} empty="Portföy bulunamadı." render={item =>
+              <li key={item.id}><button type="button" onClick={() => setProperty({ id: item.id, label: listingTitle(item.baslik),
+                cover: item.sahibinden_ilanlar?.kapak_yolu,
+                meta: [item.portfoy_no, item.fiyat !== null ? money(item.fiyat) : null, propertyAdvisor(item, advisors)].filter(Boolean).join(' · '),
+              })}>
+                <PropertyCardContent row={item} advisor={propertyAdvisor(item, advisors)} />
+              </button></li>
+            } />
+          </>}
+      </section>
+      <section className="panel form">
+        <ChoiceGroup legend="Müşterinin ilgisi" items={{ 1: 'Yok', 2: 'Az', 3: 'Orta', 4: 'İyi', 5: 'Çok' }} segment selected={interest} choose={setInterest} />
         <ChoiceGroup legend="Sonuç" items={outcomes} selected={outcome} choose={value => setOutcome(value as Outcome)} />
         {outcome === 'teklif_verdi' && <Field label="Teklif tutarı (TL)" name="teklif_tutari" type="number" min="0" step="any" defaultValue={row?.teklif_tutari ?? ''} />}
-        <label>Müşteri yorumu<textarea name="musteri_yorumu" defaultValue={row?.musteri_yorumu ?? ''} /></label>
-        <label>Notlar<textarea name="notlar" defaultValue={row?.notlar ?? ''} /></label>
-        <div className="fields">
-          <Field label="Gösterim tarihi ve saati (Türkiye)" name="tarih" type="datetime-local" required defaultValue={localDateTime(row ? new Date(row.tarih) : undefined)} />
-          <Field label="Takip tarihi" type="date" value={followUp} onChange={event => setFollowUp(event.target.value)} />
-        </div>
-        <div className="chips">{[[1, 'Yarın'], [3, '3 gün'], [7, '1 hafta']].map(([offset, label]) =>
-          <button type="button" key={offset} className="secondary" onClick={() => setFollowUp(day(Number(offset)))}>{label}</button>,
-        )}</div>
+        <label>Not (isteğe bağlı)<textarea name="notlar" defaultValue={row?.notlar ?? ''} /></label>
+        <details className="form">
+          <summary>+ Ayrıntılar</summary>
+          <label>Müşteri yorumu<textarea name="musteri_yorumu" defaultValue={row?.musteri_yorumu ?? ''} /></label>
+          <Field label="Gösterim tarihi ve saati (Türkiye)" name="tarih" type="datetime-local" defaultValue={localDateTime(row ? new Date(row.tarih) : undefined)} />
+        </details>
+        <label className="switch-label"><input type="checkbox" role="switch" checked={reminder}
+          onChange={event => setReminder(event.target.checked)} />{row ? 'Müşteri takibini planla' : 'Görev olarak hatırlat'}</label>
+        {reminder && <>
+          <ChoiceGroup legend="Hatırlatma zamanı" items={{ tomorrow: 'Yarın', three: '3 gün sonra', week: '1 hafta', custom: 'Tarih seç' }}
+            selected={preset} choose={value => {
+              setPreset(value)
+              const offsets: Record<string, number> = { tomorrow: 1, three: 3, week: 7 }
+              setFollowUp(value === 'custom' ? '' : day(offsets[value]))
+            }} />
+          {preset === 'custom' && <Field label="Takip tarihi" type="date" required value={followUp}
+            onChange={event => setFollowUp(event.target.value)} />}
+        </>}
       </section>
       {save.error && <Notice error>{save.error}</Notice>}
-      <button className="primary" disabled={save.busy}>{save.busy ? 'Kaydediliyor…' : 'Gösterimi kaydet'}</button>
+      <div className="save-bar"><button className="primary" disabled={save.busy}>{save.busy ? 'Kaydediliyor…' : 'Gösterimi kaydet'}</button></div>
     </form>
   </>
 }
 
-function SelectionLabel({ selection, clear }: { selection: Selection; clear: () => void }) {
-  return <div className="selection"><strong>{selection.label}</strong><button type="button" className="secondary" onClick={clear}>Değiştir</button></div>
+function SelectionLabel({ selection, clear, property = false }: {
+  selection: Selection; clear: () => void; property?: boolean
+}) {
+  return <div className="selection">
+    {property ? <PropertyCover path={selection.cover} /> : <span className="avatar" aria-hidden="true">
+      {selection.label.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toLocaleUpperCase('tr')}
+    </span>}
+    <span><strong>{selection.label}</strong>{selection.meta && <small className="muted">{selection.meta}</small>}</span>
+    <button type="button" className="secondary" onClick={clear}>Değiştir</button>
+  </div>
 }

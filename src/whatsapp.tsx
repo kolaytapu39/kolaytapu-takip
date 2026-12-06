@@ -41,7 +41,7 @@ function WhatsAppComposer({ contact, advisorName }: { contact: WhatsAppContact; 
         onClick={() => choose(template)}>{template.baslik}</button></li>
     } />
     <label>Mesaj<textarea rows={5} value={message} onChange={event => setMessage(event.target.value)} /></label>
-    {message.trim() && <a className="primary" target="_blank" rel="noopener noreferrer"
+    {message.trim() && <a className="secondary" target="_blank" rel="noopener noreferrer"
       href={`https://wa.me/${whatsappNumber(contact.telefon)}?text=${encodeURIComponent(message)}`}>WhatsApp'ta aç</a>}
   </div>
 }
@@ -61,7 +61,7 @@ export function WhatsAppSettings() {
     <h2>WhatsApp şablonları</h2>
     {editing ? <TemplateForm key={editing === 'new' ? editing : editing.id}
       template={editing === 'new' ? undefined : editing} saved={changed} cancel={() => setEditing(null)} /> :
-      <button className="primary justify-self-start" type="button" disabled={save.busy} onClick={() => setEditing('new')}>Şablon ekle</button>}
+      <button className="secondary justify-self-start" type="button" disabled={save.busy} onClick={() => setEditing('new')}>Şablon ekle</button>}
     {save.error && <Notice error>{save.error}</Notice>}
     <PagedList key={revision} load={load} empty="WhatsApp şablonu yok." render={template =>
       <li key={template.id} className="record">
@@ -113,7 +113,7 @@ function TemplateForm({ template, saved, cancel }: { template?: WhatsAppTemplate
       <Field label="Sıra" name="sira" type="number" step="1" defaultValue={template?.sira ?? 0} />
       <label className="inline-check"><input type="checkbox" name="aktif" defaultChecked={template?.aktif ?? true} /> Aktif</label>
       <div className="actions">
-        <button className="primary">{save.busy ? 'Kaydediliyor…' : 'Şablonu kaydet'}</button>
+        <button className="secondary">{save.busy ? 'Kaydediliyor…' : 'Şablonu kaydet'}</button>
         <button className="secondary" type="button" onClick={cancel}>Vazgeç</button>
       </div>
     </fieldset>

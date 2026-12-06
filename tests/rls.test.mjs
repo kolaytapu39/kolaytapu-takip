@@ -182,3 +182,29 @@ test('bugün ve yarın sorgusu RLS, danışman filtresi ve açık görev sıras�
     success(await table().delete().in('id', rows.map(row => row.id)))
   }
 })
+
+test('arsa ofis RPC’si işlem alanlarını döndürür ve başka danışmanın telefonunu gizler', async () => {
+  const id = '00000000-0000-4000-8000-000000000031'
+  const other = client()
+  success(await other.auth.signInWithPassword({ email: 'danisman-a@example.test', password: 'Yerel-Test-2026!' }))
+  assert.deepEqual(success(await other.from('kk_arsalar').select('sahip_tel').eq('id', id)), [])
+  assert.equal(success(await advisor.from('kk_arsalar').select('sahip_tel').eq('id', id).single()).sahip_tel, '+33612345678')
+  const defaultPlot = success(await other.rpc('kk_arsalar_ofis').select('id,islem_turu,fiyat,talep_metni').eq('id', id).single())
+  assert.deepEqual(defaultPlot, { id, islem_turu: 'kat_karsiligi', fiyat: null, talep_metni: null })
+  assert.ok((await other.rpc('kk_arsalar_ofis').select('id,sahip_tel').eq('id', id)).error)
+  assert.ok((await anon.rpc('kk_arsalar_ofis')).error)
+
+  const input = { mahalle: 'Test', sahip_ad: 'Sahibi', sahip_tel: '5550000099', islem_turu: 'satilik' }
+  assert.equal((await advisor.from('kk_arsalar').insert(input)).error?.code, '23514')
+  assert.equal((await advisor.from('kk_arsalar').insert({ ...input, fiyat: -1 })).error?.code, '23514')
+  assert.equal((await advisor.from('kk_arsalar').insert({ ...input, fiyat: 1, talep_metni: 'a'.repeat(501) })).error?.code, '23514')
+
+  const sale = success(await advisor.from('kk_arsalar').insert({ ...input, fiyat: 123456 }).select('id').single())
+  try {
+    const plot = success(await other.rpc('kk_arsalar_ofis').select('id,islem_turu,fiyat,talep_metni').eq('id', sale.id).single())
+    assert.deepEqual(plot, { id: sale.id, islem_turu: 'satilik', fiyat: 123456, talep_metni: null })
+    assert.deepEqual(success(await other.from('kk_arsalar').select('sahip_tel').eq('id', sale.id)), [])
+  } finally {
+    success(await broker.from('kk_arsalar').delete().eq('id', sale.id))
+  }
+})

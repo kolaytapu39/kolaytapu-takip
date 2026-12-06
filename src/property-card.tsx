@@ -1,3 +1,4 @@
+import { Icon } from './icon'
 import { useState } from 'react'
 import { sahibindenCoverUrl } from './lib/api'
 import { categories, listingTitle, money, propertyOperations, propertyStatuses } from './lib/format'
@@ -15,7 +16,7 @@ export function PropertyCover({ path, large = false }: { path?: string | null; l
     {path && path !== failedPath
       ? <img src={sahibindenCoverUrl(path)} alt={large ? 'Portföy kapak fotoğrafı' : ''}
           loading={large ? 'eager' : 'lazy'} decoding="async" onError={() => setFailedPath(path)} />
-      : <span aria-hidden="true" className="property-cover-placeholder">⌂</span>}
+      : <Icon path="M3 10l9-7 9 7v10H3z M9 20v-7h6v7" />}
   </span>
 }
 

@@ -149,10 +149,12 @@ export function customers(filters: Filters, offset: number) {
   })
 }
 
+const officeCustomerColumns = 'id,ad_soyad,aradigi,islem_tipi,butce_min,butce_max,bolge_tercihi,oda_tercihi,sicaklik,durum,danisman_id,danisman_adi,benim,created_at'
+
 export async function officeCustomers(property?: Pick<Property, 'kategori' | 'islem_tipi'>) {
   const rows: OfficeCustomer[] = []
   for (let offset = 0; ; offset += pageSize) {
-    let query = supabase.rpc('ofis_musterileri')
+    let query = supabase.rpc('ofis_musterileri').select(officeCustomerColumns)
     if (property) {
       query = query.eq('durum', 'aktif').eq('aradigi', property.kategori)
         .eq('islem_tipi', property.islem_tipi === 'satilik' ? 'satin_alma' : 'kiralama')
@@ -161,7 +163,7 @@ export async function officeCustomers(property?: Pick<Property, 'kategori' | 'is
       .range(offset, offset + pageSize - 1)
     reportError('officeCustomers', error)
     if (error || !Array.isArray(data)) throw new Error('Ofis müşterileri yüklenemedi.')
-    const page = data as OfficeCustomer[]
+    const page = data as unknown as OfficeCustomer[]
     rows.push(...page)
     if (page.length < pageSize) return rows
   }
@@ -327,6 +329,14 @@ export async function importSahibindenListings(listings: SahibindenImportRow[]) 
 
 const dealPhoneColumn = { arsalar: 'sahip_tel', muteahhitler: 'telefon' } as const
 
+const dealColumns = 'id,talepler,kaynak,durum,danisman_id,created_at,updated_at,created_by,danisman_adi,benim,'
+const dealOfficeColumns = {
+  arsalar: dealColumns + 'mahalle,ada,parsel,arsa_m2,imar_durumu,kat_adedi,emsal,taks,taban_oturumu_m2,normal_kat_m2,toplam_insaat_m2,islem_turu,fiyat,talep_metni,sahip_ad',
+  muteahhitler: dealColumns + 'ad_soyad,firma,aranan_bolgeler,min_m2,max_m2,max_sahibe_oran,tercih_kat_adedi',
+}
+const presentationColumns = 'id,arsa_id,muteahhit_id,tarih,sonuc,teklif_oran,danisman_id,notlar,created_at,updated_at,created_by,'
+  + 'mahalle,ada,parsel,islem_turu,fiyat,talep_metni,muteahhit_adi,firma,danisman_adi'
+
 export async function landDealRecords<K extends LandDealKind>(kind: K, owner?: Profile): Promise<LandDealRecords[K][]> {
   const rows: LandDealRecords[K][] = []
   for (let offset = 0; ; offset += pageSize) {
@@ -334,19 +344,19 @@ export async function landDealRecords<K extends LandDealKind>(kind: K, owner?: P
     // Own records use the same RLS-protected table access as customers.
     const base = owner
       ? supabase.from(table).select('*').eq('danisman_id', owner.id)
-      : supabase.rpc(table + '_ofis')
+      : supabase.rpc(table + '_ofis').select(dealOfficeColumns[kind])
     const { data, error } = await base.order('created_at', { ascending: false }).order('id')
       .range(offset, offset + pageSize - 1)
     reportError('landDealRecords', error)
     if (error || !Array.isArray(data)) throw new Error('Kat karşılığı kayıtları yüklenemedi.')
-    const page = data as LandDealRecords[K][]
+    const page = data as unknown as LandDealRecords[K][]
     rows.push(...(owner ? page.map(row => ({ ...row, danisman_adi: owner.ad_soyad, benim: true })) : page))
     if (page.length < pageSize) return rows
   }
 }
 
 export async function landDealRecord<K extends LandDealKind>(kind: K, id: string, profile: Profile) {
-  const { data, error } = await supabase.rpc('kk_' + kind + '_ofis').eq('id', id).maybeSingle<LandDealRecords[K]>()
+  const { data, error } = await supabase.rpc('kk_' + kind + '_ofis').select(dealOfficeColumns[kind]).eq('id', id).maybeSingle<LandDealRecords[K]>()
   reportError('landDealRecord', error)
   const row = requiredRow(data, error, 'Kat karşılığı kaydı bulunamadı.')
   if (!row.benim && profile.rol !== 'broker') return { row, contact: null }
@@ -369,11 +379,11 @@ export async function saveLandDeal<K extends LandDealKind>(kind: K, input: LandD
 
 export async function landDealPresentations(offset: number, arsa?: string, muteahhit?: string) {
   const { data, error } = await supabase.rpc('kk_sunumlar_ofis', { p_arsa: arsa, p_muteahhit: muteahhit })
-    .order('tarih', { ascending: false }).order('created_at', { ascending: false }).order('id')
+    .select(presentationColumns).order('tarih', { ascending: false }).order('created_at', { ascending: false }).order('id')
     .range(offset, offset + pageSize - 1)
   reportError('landDealPresentations/kk_sunumlar_ofis', error)
   if (error || !Array.isArray(data)) throw new Error('Sunumlar yüklenemedi.')
-  const items = data as LandDealPresentation[]
+  const items = data as unknown as LandDealPresentation[]
   return { items, next: items.length === pageSize ? offset + pageSize : null }
 }
 
@@ -423,6 +433,41 @@ export async function officeShowings(filters: { property?: string; customer?: st
     count,
     next: count !== null && offset + data.length < count && data.length > 0 ? offset + data.length : null,
   }
+}
+
+export async function recentlyShownCustomers(today: string) {
+  const showings = await allPages(async offset => {
+    const { data, error } = await officeShowingsQuery({
+      start: istanbulMidnight(shiftDay(today, -13)), end: istanbulMidnight(shiftDay(today, 1)),
+    }).select(officeShowingColumns).order('tarih', { ascending: false }).order('id')
+      .range(offset, offset + pageSize - 1).returns<OfficeShowingRow[]>()
+    reportError('recentlyShownCustomers/ofis_gosterimleri', error)
+    return result(data ?? [], error, 'Son gösterilen müşteriler yüklenemedi.')
+  })
+  const latest = new Map<string, OfficeShowingRow>()
+  for (const showing of showings) {
+    if (!latest.has(showing.musteri_id)) latest.set(showing.musteri_id, showing)
+  }
+
+  const ids = [...latest.keys()]
+  const details = new Map<string, OfficeCustomer>()
+  const phones = new Map<string, string>()
+  for (let offset = 0; offset < ids.length; offset += pageSize) {
+    const batch = ids.slice(offset, offset + pageSize)
+    const [office, privateRows] = await Promise.all([
+      supabase.rpc('ofis_musterileri').select(officeCustomerColumns).in('id', batch),
+      supabase.from('musteriler').select('id,telefon').in('id', batch).returns<Pick<Customer, 'id' | 'telefon'>[]>(),
+    ])
+    reportError('recentlyShownCustomers/ofis_musterileri', office.error)
+    reportError('recentlyShownCustomers/telefon', privateRows.error)
+    const officeRows = result((office.data ?? []) as unknown as OfficeCustomer[], office.error, 'Müşteri bilgileri yüklenemedi.')
+    for (const row of officeRows) details.set(row.id, row)
+    for (const row of result(privateRows.data ?? [], privateRows.error, 'Müşteri telefonları yüklenemedi.')) phones.set(row.id, row.telefon)
+  }
+
+  return [...latest.values()].map(showing => ({
+    showing: officeShowing(showing), customer: details.get(showing.musteri_id), phone: phones.get(showing.musteri_id),
+  }))
 }
 
 export async function getOfficeShowing(id: string, timestamp: string | null) {
@@ -724,6 +769,26 @@ interface TaskFilters {
   start?: string
   end?: string
   completed?: boolean
+}
+
+export async function getTask(id: string) {
+  const { data, error } = await supabase.from('gorevler').select(taskColumns).eq('id', id).single<Task>()
+  reportError('getTask', error)
+  return requiredRow(data, error, 'Görev bulunamadı veya erişim izniniz yok.')
+}
+
+export async function taskSectionCounts(today: string, advisor?: string) {
+  const query = () => {
+    const base = supabase.from('gorevler').select('id', { count: 'exact', head: true })
+    return advisor ? base.eq('danisman_id', advisor) : base
+  }
+  const [overdue, current] = await Promise.all([
+    query().lt('tarih', today).eq('tamamlandi', false), query().eq('tarih', today),
+  ])
+  return {
+    overdue: result(overdue.count ?? 0, overdue.error, 'Geciken görev sayısı yüklenemedi.'),
+    today: result(current.count ?? 0, current.error, 'Bugünkü görev sayısı yüklenemedi.'),
+  }
 }
 
 export async function tasks(filters: TaskFilters, offset: number): Promise<Page<Task>> {

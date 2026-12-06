@@ -81,7 +81,7 @@ export function Dashboard() {
     <Heading title="Pano" />
     {Boolean(errorCount) && <section className="panel">
       <h2>Sistem hataları</h2>
-      <p>Son 7 günde {errorCount} hata kaydedildi. <Link to="/ayarlar#sistem-hatalari">Kayıtları aç</Link></p>
+      <p>Son 7 günde {errorCount} hata kaydedildi. <Link to="/sistem-hatalari">Kayıtları aç</Link></p>
     </section>}
     <div className="filters">
       <Select label="Dönem" options={periods} value={period} onChange={event => setPeriod(event.target.value as Period)} />
