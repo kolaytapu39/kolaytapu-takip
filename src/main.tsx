@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useState, type FormEvent } from 'react'
+import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { useRegisterSW } from 'virtual:pwa-register/react'
@@ -15,6 +15,8 @@ import { SahibindenImportPage, SahibindenListingPage, SahibindenListings } from 
 import { LandDealPage, LandDeals } from './land-deals'
 import type { Profile } from './types'
 import { day } from './lib/format'
+import { SystemErrors } from './system-errors'
+import { appVersion } from './lib/error-reporting'
 import { WhatsAppSettings } from './whatsapp'
 import './style.css'
 
@@ -78,7 +80,20 @@ function Brand() {
 }
 
 function UpdateBanner() {
-  const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW()
+  const registration = useRef<ServiceWorkerRegistration | undefined>(undefined)
+  const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW({
+    onRegisteredSW: (_, worker) => { registration.current = worker },
+  })
+  useEffect(() => {
+    const check = () => { void registration.current?.update().catch(() => {}) }
+    const foreground = () => { if (document.visibilityState === 'visible') check() }
+    const timer = window.setInterval(check, 60 * 60 * 1000)
+    document.addEventListener('visibilitychange', foreground)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', foreground)
+    }
+  }, [])
   if (!needRefresh) return null
   return <div className="update"><span role="status">Yeni sürüm hazır.</span><button className="secondary" onClick={() => void updateServiceWorker(true)}>Güncelle</button></div>
 }
@@ -226,8 +241,10 @@ function Settings({ profile, nameChanged }: { profile: Profile; nameChanged: (na
         <OfficeUsers profile={profile} />
         <ExcelExport />
         <WhatsAppSettings />
+        <SystemErrors />
         <Link className="secondary justify-self-start" to="/ayarlar/sahibinden">Sahibinden'den İçe Aktar</Link>
       </>}
+      <p className="muted">Uygulama sürümü {appVersion}</p>
     </div>
   </>
 }
@@ -383,4 +400,5 @@ function App() {
   </>
 }
 
+api.watchBrowserErrors()
 createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter basename={import.meta.env.BASE_URL}><App /></BrowserRouter></StrictMode>)

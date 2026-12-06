@@ -60,7 +60,7 @@ README.md       → kurulum adımları (Türkçe)
 
 Kurallar **Supabase RLS politikalarıyla** uygulanmalı, sadece arayüzde gizlemek yetmez. Yardımcı fonksiyon: `is_broker()` (security definer, `profiles.rol = 'broker'`).
 
-**Müşteri çakışma kontrolü:** Danışman yeni müşteri eklerken telefon numarası başka bir danışmana kayıtlıysa uyarı göster: *"Bu numara {danışman adı} adına kayıtlı."* Müşteri detayını göstermeden. Bunu `musteri_telefon_kontrol(tel text)` adlı security definer RPC fonksiyonuyla yap (yalnızca sahibin adını döndürür). Telefonlar `5XXXXXXXXX` (10 hane) biçiminde normalize edilerek saklanır.
+**Müşteri çakışma kontrolü:** Danışman yeni müşteri eklerken telefon numarası başka bir danışmana kayıtlıysa uyarı göster: *"Bu numara {danışman adı} adına kayıtlı."* Müşteri detayını göstermeden. Bunu `musteri_telefon_kontrol(tel text)` adlı security definer RPC fonksiyonuyla yap (yalnızca sahibin adını döndürür). Türkiye cep telefonları `5XXXXXXXXX` (10 hane), uluslararası numaralar `+` ile başlayan E.164 biçiminde normalize edilerek saklanır.
 
 ## 6. Giriş ve kullanıcılar
 
@@ -118,10 +118,12 @@ Alt sekme menüsü: **Bugün · Gösterim+ · Müşteriler · Portföyler · Pan
 
 ## 9. Teknik kalite kuralları
 
+- `supabase.rpc(...).select(...)` zincirinde `.order()` ve `.eq()` ile kullanılan her sütunu select listesine ekle.
+- Her yeni özellik için otomatik test ekle.
 - Tüm Supabase sorguları tek bir `src/lib/api.ts` katmanından geçsin; tipler `src/types.ts`'te.
 - Yükleniyor/boş/hata durumları her listede olsun; Türkçe hata mesajları.
 - Para birimi `Intl.NumberFormat('tr-TR', {style:'currency', currency:'TRY', maximumFractionDigits:0})`, tarihler `tr-TR`.
-- Formlarda telefon maskesi (0 5XX XXX XX XX), kaydederken normalize.
+- Formlarda Türkiye cep telefonu maskesi (0 5XX XXX XX XX) ve uluslararası telefon girişi. Kaydederken normalize et.
 - Liste sayfalarında sayfalama veya "daha fazla yükle" (50'şer).
 - iOS PWA: `apple-touch-icon`, `apple-mobile-web-app-capable`, `theme-color #1A1A1A`, `display: standalone`, yeni sürüm gelince "Güncelle" bandı.
 - Erişilebilirlik: kontrast, label'lar, büyük yazı.

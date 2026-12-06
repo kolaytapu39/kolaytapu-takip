@@ -1,3 +1,5 @@
+import { fillWhatsAppTemplate } from './lib/whatsapp-template'
+import { whatsappNumber } from './lib/format'
 import { useCallback, useId, useRef, useState, type FormEvent } from 'react'
 import * as api from './lib/api'
 import { Field, formValues, Notice, PagedList, useSave } from './components'
@@ -28,13 +30,8 @@ function WhatsAppComposer({ contact, advisorName }: { contact: WhatsAppContact; 
   const [message, setMessage] = useState('')
 
   function choose(template: WhatsAppTemplate) {
-    const values: Record<string, string> = {
-      musteri: contact.ad_soyad.trim().split(/\s+/)[0],
-      danisman: advisorName,
-      portfoy: contact.son_gosterilen_portfoy ?? 'portföy',
-    }
     setSelected(template.id)
-    setMessage(template.metin.replace(/\{(musteri|danisman|portfoy)\}/g, (_, key: string) => values[key]))
+    setMessage(fillWhatsAppTemplate(template.metin, contact, advisorName))
   }
 
   return <div className="form">
@@ -45,7 +42,7 @@ function WhatsAppComposer({ contact, advisorName }: { contact: WhatsAppContact; 
     } />
     <label>Mesaj<textarea rows={5} value={message} onChange={event => setMessage(event.target.value)} /></label>
     {message.trim() && <a className="primary" target="_blank" rel="noopener noreferrer"
-      href={`https://wa.me/90${contact.telefon}?text=${encodeURIComponent(message)}`}>WhatsApp'ta aç</a>}
+      href={`https://wa.me/${whatsappNumber(contact.telefon)}?text=${encodeURIComponent(message)}`}>WhatsApp'ta aç</a>}
   </div>
 }
 

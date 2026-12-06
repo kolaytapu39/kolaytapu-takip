@@ -1,0 +1,102 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const password = 'Yerel-Test-2026!'
+
+async function signIn(page: Page, email: string) {
+  await page.goto('/')
+  await page.getByLabel('E-posta').fill(email)
+  await page.getByLabel('Şifre', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Giriş yap', exact: true }).click()
+}
+
+test('danışman ilk şifresini değiştirir, takip, gösterim, takvim ve satış işlemlerini yapar', async ({ page }) => {
+  await signIn(page, 'danisman-a@example.test')
+  await expect(page.getByRole('heading', { name: 'İlk giriş: kendi şifreni belirle' })).toBeVisible()
+  await page.goto('/satislar')
+  await expect(page.getByRole('heading', { name: 'İlk giriş: kendi şifreni belirle' })).toBeVisible()
+  await page.getByLabel('Yeni şifre', { exact: true }).fill('Yeni-Yerel-Test-2026!')
+  await page.getByLabel('Yeni şifre tekrar').fill('Yeni-Yerel-Test-2026!')
+  await page.getByRole('button', { name: 'Kaydet ve devam et' }).click()
+
+  const followUps = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Bugün aranacaklar' }) })
+  await expect(followUps.getByText('Aranacak Müşteri')).toBeVisible()
+  await expect(followUps.getByRole('link', { name: 'Ara', exact: true })).toHaveAttribute('href', 'tel:+905550000011')
+  await page.getByRole('link', { name: 'Müşteriler', exact: true }).click()
+  await page.getByRole('link', { name: 'Ofis Müşterileri' }).click()
+  await expect(page.getByText('Ofis Müşterisi', { exact: true })).toBeVisible()
+  await expect(page.getByText('+447700900012')).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'Müşteri ekle' }).click()
+  await page.getByLabel('Ad soyad').fill('Uluslararası Müşteri')
+  await page.getByLabel('Telefon', { exact: true }).fill('+44 7700 900099')
+  await page.getByRole('button', { name: 'Kaydet', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Uluslararası Müşteri' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ara', exact: true })).toHaveAttribute('href', 'tel:+447700900099')
+  await page.getByRole('button', { name: 'WhatsApp', exact: true }).click()
+  await page.getByRole('button', { name: 'Genel takip', exact: true }).click()
+  await expect(page.getByRole('link', { name: "WhatsApp'ta aç" }))
+    .toHaveAttribute('href', /^https:\/\/wa\.me\/447700900099\?text=/)
+  await page.getByRole('button', { name: 'Kapat', exact: true }).click()
+
+  await page.getByRole('link', { name: 'Gösterim+' }).click()
+  await page.getByRole('radio', { name: 'Ofis dışı ev', exact: true }).check()
+  await page.getByLabel('Ofis dışı adres').fill('Takvim Test Adresi')
+  await page.getByRole('button', { name: /Aranacak Müşteri/ }).click()
+  const date = (await page.getByLabel('Gösterim tarihi ve saati (Türkiye)').inputValue()).slice(0, 10)
+  await page.getByLabel('Gösterim tarihi ve saati (Türkiye)').fill(date + 'T12:00')
+  await page.getByRole('button', { name: 'Gösterimi kaydet' }).click()
+  await expect(page.getByRole('heading', { name: 'Gösterim kaydedildi' })).toBeVisible()
+
+  await page.goto('/takvim?gun=' + date + '&gorunum=gun')
+  await expect(page.getByText('Takvim Test Adresi', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Test Müteahhidi/)).toBeVisible()
+  for (const view of [{ name: 'Hafta', grid: 'Haftalık gösterimler' }, { name: 'Ay', grid: 'Aylık gösterimler' }]) {
+    await page.getByRole('button', { name: view.name, exact: true }).click()
+    const cell = page.locator(`[aria-label="${view.grid}"] button[aria-pressed="true"]`)
+    await expect(cell).toHaveAccessibleName(/1 gösterim/)
+    await cell.click()
+    await expect(page.getByText('Takvim Test Adresi', { exact: true })).toBeVisible()
+  }
+
+  await page.goto('/satislar/yeni')
+  await page.getByRole('button', { name: /Merkez Test Dairesi/ }).click()
+  await page.getByRole('button', { name: /Aranacak Müşteri/ }).click()
+  await page.getByLabel('Satış tutarı (TL)', { exact: true }).fill('1000000')
+  await page.getByRole('button', { name: 'Satışı kaydet' }).click()
+  await expect(page.getByRole('heading', { name: 'Satış detayı' })).toBeVisible()
+  await expect(page.getByText('Merkez Test Dairesi', { exact: true })).toBeVisible()
+  await page.goto('/ayarlar')
+  await expect(page.getByRole('heading', { name: 'Ayarlar' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sistem hataları' })).toHaveCount(0)
+})
+
+test('broker Pano, hata kaydı, temizleme ve Excel indirmeyi kullanır', async ({ page }) => {
+  await signIn(page, 'broker@example.test')
+  await expect(page.getByRole('link', { name: 'Ayarlar' })).toBeVisible()
+  const logged = page.waitForResponse(response => response.url().endsWith('/rest/v1/hata_kayitlari') && response.request().method() === 'POST')
+  await page.evaluate(() => {
+    const error = new Error('Tarayıcı hata kayıt testi')
+    for (let i = 0; i < 3; i++) window.dispatchEvent(new ErrorEvent('error', { error }))
+  })
+  expect((await logged).status()).toBe(201)
+  await page.goto('/ayarlar')
+  const logs = page.locator('#sistem-hatalari')
+  await expect(async () => {
+    await page.reload()
+    await expect(logs.getByText('Tarayıcı hata kayıt testi', { exact: true })).toHaveCount(1, { timeout: 1000 })
+  }).toPass({ timeout: 10_000 })
+  await expect(page.getByText(/^Uygulama sürümü [0-9a-f]{7,}$/)).toBeVisible()
+
+  await page.goto('/pano')
+  await expect(page.getByRole('heading', { name: 'Pano' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Son 20 gösterim' })).toBeVisible()
+  await page.getByRole('link', { name: 'Kayıtları aç' }).click()
+  await expect(logs.getByRole('heading', { name: 'Sistem hataları' })).toBeVisible()
+  page.once('dialog', dialog => dialog.accept())
+  await logs.getByRole('button', { name: 'Temizle' }).click()
+  await expect(logs.getByText('Hata kaydı yok.')).toBeVisible()
+
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Hepsini indir (.xlsx)' }).click()
+  expect((await download).suggestedFilename()).toMatch(/^KolayTapu_Hepsi_\d{4}-\d{2}-\d{2}\.xlsx$/)
+})
