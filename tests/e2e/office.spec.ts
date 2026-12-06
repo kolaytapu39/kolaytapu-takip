@@ -79,6 +79,12 @@ test('danışman ilk şifresini değiştirir, takip, gösterim, takvim ve satı�
 test('broker Pano, hata kaydı, temizleme ve Excel indirmeyi kullanır', async ({ page }) => {
   await signIn(page, 'broker@example.test')
   await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
+  const advisorFilter = page.getByLabel('Danışman', { exact: true })
+  await expect(advisorFilter.locator('option').first()).toHaveText('Test Broker')
+  await page.getByRole('button', { name: '+ Görev', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: 'Görev ekle' })
+  await expect(editor.getByLabel('Kime').locator('option').first()).toHaveText('Test Broker')
+  await editor.getByRole('button', { name: 'Vazgeç', exact: true }).click()
   const logged = page.waitForResponse(response => response.url().endsWith('/rest/v1/hata_kayitlari') && response.request().method() === 'POST')
   await page.evaluate(() => {
     const error = new Error('Tarayıcı hata kayıt testi')
@@ -117,6 +123,8 @@ test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve ta
 
   await page.getByRole('button', { name: '+ Görev', exact: true }).click()
   const editor = page.getByRole('dialog', { name: 'Görev ekle' })
+  await expect(editor.getByLabel('Kime')).toHaveValue('Danışman B')
+  await expect(editor.getByLabel('Kime')).not.toBeEditable()
   const today = await editor.getByLabel('Tarih', { exact: true }).inputValue()
   const tomorrow = shiftDay(today, 1)
   const title = 'Takvim için görev'

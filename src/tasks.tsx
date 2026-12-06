@@ -112,9 +112,10 @@ function TaskEditor({ task, date, advisor, profile, people, close, changed }: {
             {reminderOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></label>
           <Select label="Öncelik" name="oncelik" options={{ normal: 'Normal', yuksek: 'Yüksek' }} defaultValue={task?.oncelik ?? 'normal'} />
-          {broker && <Select label="Kime" name="danisman_id" defaultValue={task?.danisman_id ?? advisor}
-            options={{ [profile.id]: 'Benim', ...Object.fromEntries(people.filter(person => person.id !== profile.id)
-              .map(person => [person.id, person.ad_soyad])) }} />}
+          {broker ? <Select label="Kime" name="danisman_id" defaultValue={task?.danisman_id ?? advisor}
+            options={{ [profile.id]: profile.ad_soyad, ...Object.fromEntries(people.filter(person => person.id !== profile.id)
+              .map(person => [person.id, person.ad_soyad])) }} /> :
+            <Field label="Kime" value={profile.ad_soyad} readOnly />}
           {data && <>
             <Select label="Müşteri" name="musteri_id" defaultValue={task?.musteri_id ?? ''} options={{
               '': 'Bağlama', ...(task?.musteri_id ? { [task.musteri_id]: task.musteri?.ad_soyad ?? 'Bağlı müşteri' } : {}),
@@ -265,7 +266,7 @@ export function TasksPage({ profile, today, startTomorrow, refreshCount }: {
         aria-expanded={calendar} onClick={() => setCalendar(!calendar)}><Icon path="M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4" /></button>
     </div>
     {broker && (people.data ? <Select label="Danışman" value={advisor} onChange={event => setAdvisor(event.target.value)} options={{
-      [profile.id]: 'Benim', '': 'Tümü', ...Object.fromEntries(people.data.filter(person => person.id !== profile.id)
+      [profile.id]: profile.ad_soyad, '': 'Tümü', ...Object.fromEntries(people.data.filter(person => person.id !== profile.id)
         .map(person => [person.id, person.ad_soyad])),
     }} /> : <Notice error={Boolean(people.error)}>{people.error ?? 'Danışmanlar yükleniyor…'}</Notice>)}
     <TaskWeek revision={revision} start={monday(selected)} today={today}
