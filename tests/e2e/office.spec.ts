@@ -478,11 +478,11 @@ test('gösterim portföy seçicisi danışman, arama ve fiyat tercihlerini uygul
   const unpriced = 'Seçici Fiyatsız Daire'
   const own = 'Seçici Kendi Dairesi'
   const sold = 'Seçici Satılan Daire'
-  const fixture = { kategori: 'konut', islem_tipi: 'satilik', mahalle: 'İstiklal', sorumlu_id: advisorA }
+  const fixture = { kategori: 'konut', islem_tipi: 'satilik', durum: 'aktif', mahalle: 'İstiklal', sorumlu_id: advisorA }
   const { data, error } = await broker.from('portfoyler').insert([
     { ...fixture, baslik: high, fiyat: 750000 },
     { ...fixture, baslik: low, fiyat: 250000 },
-    { ...fixture, baslik: unpriced },
+    { ...fixture, baslik: unpriced, fiyat: null },
     { ...fixture, baslik: sold, durum: 'satildi', fiyat: 100000 },
     { ...fixture, baslik: own, sorumlu_id: advisorB, fiyat: 450000 },
   ]).select('id,portfoy_no,baslik')

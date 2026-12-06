@@ -140,9 +140,10 @@ export function properties(filters: Filters, offset: number, matchesAdvisor?: (r
 export async function showingProperties(filters: { advisor: string | null; search: string; sort: ShowingPropertySort; sold: boolean }, offset: number) {
   const query = supabase.rpc('gosterim_portfoyleri', {
     p_danisman: filters.advisor, p_arama: searchable(filters.search), p_satilanlar: filters.sold,
-  }).select('id,portfoy_no,baslik,fiyat,sorumlu_id,durum,kapak_yolu,ilan_danisman_adi,tamamlandi,created_at')
+  }).select('id,portfoy_no,baslik,fiyat,sorumlu_id,durum,kapak_yolu,ilan_danisman_adi,tamamlandi,fiyatsiz,created_at')
     .order('tamamlandi')
-  if (filters.sort !== 'newest') query.order('fiyat', { ascending: filters.sort === 'price-asc', nullsFirst: false })
+  if (filters.sort === 'newest') query.order('fiyatsiz')
+  else query.order('fiyat', { ascending: filters.sort === 'price-asc', nullsFirst: false })
   const { data, error } = await query.order('created_at', { ascending: false }).order('id')
     .range(offset, offset + pageSize - 1)
   reportError('showingProperties', error)

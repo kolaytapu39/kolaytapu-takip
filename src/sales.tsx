@@ -149,7 +149,8 @@ function SaleForm({ profile, sale }: { profile: Profile; sale?: VisibleSale }) {
   const [buyer, setBuyer] = useState(String(brokerSale?.alici_komisyon ?? 0))
   const [seller, setSeller] = useState(String(brokerSale?.satici_komisyon ?? 0))
   const [share, setShare] = useState(String(brokerSale?.danisman_payi_yuzde ?? profile.varsayilan_danisman_payi_yuzde ?? 0))
-  const [operation, setOperation] = useState<SaleInput['islem_tipi']>(sale?.islem_tipi ?? 'satis')
+  const [operationChoice, setOperationChoice] = useState(sale?.islem_tipi)
+  const operation = operationChoice ?? (property?.islem_tipi === 'kiralik' ? 'kiralama' : 'satis')
   const { data: advisors, error: advisorError } = useQuery(api.advisors)
   const broker = profile.rol === 'broker'
   const enterCommission = broker || !sale
@@ -192,7 +193,7 @@ function SaleForm({ profile, sale }: { profile: Profile; sale?: VisibleSale }) {
     <form className="form" onSubmit={submit}>
       <fieldset className="form" disabled={save.busy}>
         <ChoiceGroup legend="İşlem tipi" items={saleOperations} segment selected={operation}
-          choose={value => setOperation(value === 'kiralama' ? 'kiralama' : 'satis')} />
+          choose={value => setOperationChoice(value === 'kiralama' ? 'kiralama' : 'satis')} />
         <section className="panel form"><h2>Portföy</h2>
           {property ? <>
             <PropertyCardContent row={property} advisor={propertyAdvisor(property, advisors)} />
