@@ -96,9 +96,13 @@ Yeni bir Supabase kurulumunda [0007_ofis_gosterimleri.sql](supabase/migrations/0
 
 Önceki migration’lardan sonra [0008_satis_tamamlanma_tarihi.sql](supabase/migrations/0008_satis_tamamlanma_tarihi.sql) dosyasını Supabase SQL Editor’de çalıştırın. Dönem özetleri tamamlanmış satış ve kiralamaları tamamlanma tarihine göre sayar. Eski tamamlanmış kayıtlarda tapu tarihi, o da boşsa migration öncesindeki son güncelleme zamanı kullanılır.
 
-1. Danışman A olarak **Menü → Ayarlar → Satışlar ve komisyon** ekranını açın. Yalnızca kendi satışlarınızı ve satış formunda kendi müşterilerinizi gördüğünüzü kontrol edin.
-2. Bir satışı **Tamamlandı** durumuyla kaydedin. Portföyün işlem tipine göre **Satıldı** veya **Kiralandı** olduğunu doğrulayın. Aynı satışın düzenleme adresini danışman olarak açtığınızda kayıt salt okunur olmalıdır. Satış tablosuna danışman oturumuyla doğrudan UPDATE de RLS tarafından engellenmelidir.
-3. Broker olarak aynı kaydı açıp düzenleyin. **Pano** ve **Ayarlar → Excel’e aktar** bölümlerinin açıldığını, danışman hesabında bu bölümlere erişilemediğini doğrulayın.
+### Adım 7 · Kazançlarım ve satış onayı
+
+Uygulamayı güncellemeden önce [0015_satis_onayi.sql](supabase/migrations/0015_satis_onayi.sql) dosyasını önceki migration’ların ardından Supabase SQL Editor’de çalıştırın. Danışman için başlangıç payı gerekiyorsa broker, Supabase **Table Editor → profiles** üzerinden `varsayilan_danisman_payi_yuzde` alanına yüzdeyi girebilir. Alan boşsa yeni satışın payı sıfırdan başlar.
+
+1. Danışman olarak **Menü → Ayarlar → Satışlar ve komisyon** üzerinden bir satış kaydedin. Satışın **Menü → Kazançlarım → Onay bekleyen** bölümünde göründüğünü kontrol edin.
+2. Broker olarak **Menü → Broker → Onay bekleyenler** üzerinden satışı açın. Payı ve komisyonları kontrol edip **Onayla ve tamamla** düğmesine basın. Portföy, işlem tipine göre **Satıldı** veya **Kiralandı** durumuna geçer. Satış, tamamlandığı ayın kazancına ve Pano’ya yansır.
+3. Broker olarak tamamlanmış satışta **Düzelt** düğmesini kullanın ve gerekçeyi girin. Tutar, komisyon ve pay değişiklikleri satış detayında, ilgili ayın satışları altında ve Excel çalışma kitabındaki **Satış düzeltmeleri** sayfasında görünür.
 
 ## Takip hatırlatmaları ve WhatsApp
 

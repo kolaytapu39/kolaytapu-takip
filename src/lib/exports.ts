@@ -1,7 +1,7 @@
 import { advisors, checkBrokerAccess, exportRecords } from './api'
 import {
   categories, customerOperations, customerStatuses, interests, listingTitle, localDateTime, outcomes,
-  phoneMask, presentationOutcomes, propertyOperations, propertyStatuses, saleOperations, saleStatuses, sources,
+  phoneMask, presentationOutcomes, propertyOperations, propertyStatuses, saleFinancialLabels, saleOperations, saleStatuses, sources,
 } from './format'
 import type { ExportCell, ExportRecords, ExportSheet } from '../types'
 
@@ -10,6 +10,7 @@ export const exportNames = {
   showings: ['Gösterimler', 'Gosterimler'],
   properties: ['Portföyler', 'Portfoyler'],
   sales: ['Satışlar', 'Satislar'],
+  corrections: ['Satış düzeltmeleri', 'SatisDuzeltmeleri'],
   plots: ['Kat karşılığı arsalar', 'KatKarsiligi_Arsalar'],
   contractors: ['Kat karşılığı müteahhitler', 'KatKarsiligi_Muteahhitler'],
   presentations: ['Kat karşılığı sunumlar', 'KatKarsiligi_Sunumlar'],
@@ -70,6 +71,11 @@ const columns: { [K in ExportKind]: Columns<ExportRecords[K][number]> } = {
     ['Danışman hakedişi (TL)', r => r.danisman_hakedis], ['Ofis payı (TL)', r => r.ofis_payi], ['Durum', r => saleStatuses[r.durum]],
     ['Kapora tarihi', r => date(r.kapora_tarihi)], ['Tapu tarihi', r => date(r.tapu_tarihi)],
     ['Tamamlanma tarihi', r => date(r.tamamlanma_tarihi)], ['Kayıt tarihi', r => date(r.created_at)], ['Notlar', r => r.notlar],
+  ],
+  corrections: advisor => [
+    ['Düzeltme ID', r => r.id], ['Satış ID', r => r.satis_id], ['Tarih ve saat', r => date(r.created_at)],
+    ['Düzelten', r => advisor(r.duzelten_id) ?? r.duzelten_id], ['Alan', r => saleFinancialLabels[r.alan]],
+    ['Eski değer', r => r.eski_deger], ['Yeni değer', r => r.yeni_deger], ['Gerekçe', r => r.gerekce],
   ],
   plots: advisor => [
     ['Arsa ID', r => r.id], ['Mahalle', r => r.mahalle], ['Ada', r => r.ada], ['Parsel', r => r.parsel], ['Arsa alanı (m²)', r => r.arsa_m2],

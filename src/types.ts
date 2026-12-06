@@ -11,6 +11,7 @@ export interface Profile {
   email: string
   rol: Role
   aktif: boolean
+  varsayilan_danisman_payi_yuzde?: number | null
 }
 
 export interface Property {
@@ -252,6 +253,25 @@ export interface SaleInput {
   notlar: string | null
 }
 
+export type SaleFinancialField = 'tutar' | 'alici_komisyon' | 'satici_komisyon' | 'danisman_payi_yuzde'
+export type SaleApprovalValues = Pick<SaleInput, SaleFinancialField | 'tapu_tarihi' | 'notlar'>
+
+export interface SaleCorrection {
+  id: string
+  satis_id: string
+  created_at: string
+  duzelten_id: string | null
+  alan: SaleFinancialField
+  eski_deger: number
+  yeni_deger: number
+  gerekce: string
+}
+
+export interface EarningsMonth extends SaleCommissions {
+  ay: string
+  satis_adedi: number
+}
+
 export interface SaleCommissions {
   toplam_komisyon: number
   danisman_hakedis: number
@@ -285,6 +305,7 @@ export interface ExportRecords {
   showings: Showing[]
   properties: (PropertyWithListing & PropertyOwner & { created_at: string })[]
   sales: Sale[]
+  corrections: SaleCorrection[]
   plots: (LandDealPlot & { sahip_tel: string | null; notlar: string | null })[]
   contractors: (LandDealContractor & LandDealPrivate)[]
   presentations: LandDealPresentation[]

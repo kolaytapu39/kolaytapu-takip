@@ -91,7 +91,14 @@ export function listingTitle(title: string) {
 
 export const presentationOutcomes = { sunuldu: 'Sunuldu', ilgilendi: 'İlgilendi', teklif_verdi: 'Teklif verdi', reddetti: 'Reddetti', anlasildi: 'Anlaşıldı' }
 
-export const saleStatuses = { kapora: 'Kapora', tapu_bekleniyor: 'Tapu bekleniyor', tamamlandi: 'Tamamlandı', iptal: 'İptal' }
+export const editableSaleStatuses = { kapora: 'Kapora', tapu_bekleniyor: 'Tapu bekleniyor', iptal: 'İptal' }
+export const saleStatuses = { ...editableSaleStatuses, tamamlandi: 'Tamamlandı' }
+export const saleFinancialLabels = {
+  tutar: 'Tutar',
+  alici_komisyon: 'Alıcı komisyonu',
+  satici_komisyon: 'Satıcı komisyonu',
+  danisman_payi_yuzde: 'Danışman payı',
+}
 export const saleOperations = { satis: 'Satış', kiralama: 'Kiralama' }
 
 export function monthRange(date = day(), offset = 0) {
