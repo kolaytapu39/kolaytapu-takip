@@ -90,7 +90,7 @@ export function PropertyPage({ edit = false, profile }: { edit?: boolean; profil
 
 function PropertyRecord({ id, edit, profile }: { id: string; edit: boolean; profile: Profile }) {
   const load = useCallback(() => api.getProperty(id), [id])
-  const history = useCallback((offset: number) => api.showings({ property: id }, offset), [id])
+  const history = useCallback((offset: number) => api.officeShowings({ property: id }, offset), [id])
   const { data, error } = useQuery(load)
   const { data: advisors, error: advisorError } = useQuery(api.advisors)
   if (!data) return <Notice error={Boolean(error)}>{error ?? 'Portföy yükleniyor…'}</Notice>
@@ -119,7 +119,7 @@ function PropertyRecord({ id, edit, profile }: { id: string; edit: boolean; prof
       ]} />
     </section>
     <MatchingCustomers property={row} broker={profile.rol === 'broker'} />
-    <section><h2>Gösterim geçmişi</h2>
+    <section><h2>Bu evi gezen müşteriler</h2>
       <PagedList load={history} countLabel="gösterim" empty="Bu portföy için henüz gösterim kaydı yok." render={showing =>
         <ShowingRow key={showing.id} showing={showing} context="property" />} />
     </section>
@@ -182,7 +182,7 @@ export function CustomerPage({ edit = false, profile }: { edit?: boolean; profil
 
 function CustomerRecord({ id, edit, profile }: { id: string; edit: boolean; profile: Profile }) {
   const load = useCallback(() => api.getCustomer(id), [id])
-  const history = useCallback((offset: number) => api.showings({ customer: id }, offset), [id])
+  const history = useCallback((offset: number) => api.officeShowings({ customer: id }, offset), [id])
   const { data: row, error } = useQuery(load)
   if (!row) return <Notice error={Boolean(error)}>{error ?? 'Müşteri yükleniyor…'}</Notice>
   if (edit) return <CustomerForm row={row} profile={profile} />

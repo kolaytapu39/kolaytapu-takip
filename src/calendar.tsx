@@ -1,13 +1,12 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { Field, Notice, useQuery } from './components'
+import { Field, Notice, showingPath, useQuery } from './components'
 import * as api from './lib/api'
 import { day, displayTime, listingTitle, money, outcomes, presentationOutcomes, shiftDay } from './lib/format'
 import { PropertyCover } from './property-card'
-import type { CalendarPresentation, CalendarShowing } from './types'
+import type { CalendarPresentation, OfficeShowing } from './types'
 
 const views = { gun: 'Gün', hafta: 'Hafta', ay: 'Ay' }
-const allAdvisors: string[] = []
 type View = keyof typeof views
 
 const fullDate = new Intl.DateTimeFormat('tr-TR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' })
@@ -32,7 +31,7 @@ function shiftMonth(date: string, offset: number) {
   return month.toISOString().slice(0, 10)
 }
 
-export function CalendarPage({ broker }: { broker: boolean }) {
+export function CalendarPage({ advisorId }: { advisorId: string }) {
   const [params, setParams] = useSearchParams()
   const [selectedAdvisors, setSelectedAdvisors] = useState<string[]>([])
   const touch = useRef<{ x: number; y: number } | null>(null)
@@ -41,7 +40,8 @@ export function CalendarPage({ broker }: { broker: boolean }) {
   const date = validDate(requestedDate) ? requestedDate : today
   const requestedView = params.get('gorunum')
   const view: View = requestedView === 'hafta' || requestedView === 'ay' ? requestedView : 'gun'
-  const advisorIds = broker ? selectedAdvisors : allAdvisors
+  const advisorIds = selectedAdvisors
+  const onlyMine = advisorIds.length === 1 && advisorIds[0] === advisorId
   const weekStart = monday(date)
   const monthStart = shiftMonth(date, 0)
   const start = view === 'hafta' ? weekStart : monthStart
@@ -91,7 +91,9 @@ export function CalendarPage({ broker }: { broker: boolean }) {
         <button className="secondary" type="button" onClick={() => navigate(shiftDay(today, -1), 'gun')}>Dün</button>
         <button className="secondary" type="button" onClick={() => navigate(today, 'gun')}>Bugün</button>
         <Field label="Tarih seç" type="date" value={date} onChange={event => navigate(event.target.value)} />
-        {broker && <AdvisorFilter selected={selectedAdvisors} change={setSelectedAdvisors} />}
+        <button className={onlyMine ? 'primary' : 'secondary'} type="button" aria-pressed={onlyMine}
+          onClick={() => setSelectedAdvisors(onlyMine ? [] : [advisorId])}>Sadece benim</button>
+        <AdvisorFilter selected={selectedAdvisors} change={setSelectedAdvisors} />
       </div>
     </header>
     {view === 'gun' ? <CalendarDay key={date + advisorIds.join(',')} date={date} advisorIds={advisorIds} />
@@ -123,7 +125,7 @@ function CalendarDay({ date, advisorIds }: { date: string; advisorIds: string[] 
   const { data, error } = useQuery(useCallback(() => api.calendarDay(date, advisorIds), [date, advisorIds]))
   if (!data) return <Notice error={Boolean(error)}>{error ?? 'Takvim yükleniyor…'}</Notice>
   const { showings, presentations } = data
-  const groups = new Map<string, { name: string; rows: CalendarShowing[] }>()
+  const groups = new Map<string, { name: string; rows: OfficeShowing[] }>()
   for (const row of showings) {
     const group = groups.get(row.danisman_id) ?? { name: row.danisman?.ad_soyad ?? 'Danışman', rows: [] }
     group.rows.push(row)
@@ -161,12 +163,12 @@ function CalendarRows<T extends { id: string }>({ rows, render }: { rows: T[]; r
   </>
 }
 
-function ShowingRow({ row }: { row: CalendarShowing }) {
+function ShowingRow({ row }: { row: OfficeShowing }) {
   const note = row.notlar?.split(/\r?\n/, 1)[0]
-  return <Link className="calendar-showing" to={'/gosterim/' + row.id}>
+  return <Link className="calendar-showing" to={showingPath(row)}>
     <span className="calendar-row-heading"><time dateTime={row.tarih}>{displayTime(row.tarih)}</time><strong>{row.musteri?.ad_soyad ?? 'Müşteri'}</strong></span>
     {row.portfoy ? <span className="calendar-property">
-      <PropertyCover path={row.portfoy.sahibinden_ilanlar?.kapak_yolu} />
+      <PropertyCover path={row.portfoy.kapak_yolu} />
       <span><strong>{listingTitle(row.portfoy.baslik)}</strong>{row.portfoy.mahalle && <span className="muted block">{row.portfoy.mahalle}</span>}</span>
     </span> : <span>{row.disaridan_adres || 'Portföy bilgisi yok'}</span>}
     <span className="calendar-row-meta">

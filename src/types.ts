@@ -208,9 +208,21 @@ export interface LandDealPresentation extends LandDealPresentationInput {
   firma: string | null
 }
 
-export type CalendarShowing = Pick<Showing, 'id' | 'tarih' | 'danisman_id' | 'danisman' | 'musteri_id' | 'musteri' |
-  'portfoy_id' | 'disaridan_adres' | 'ilgi' | 'sonuc' | 'teklif_tutari' | 'notlar'> & {
-  portfoy: (Pick<Property, 'baslik' | 'mahalle'> & { sahibinden_ilanlar: Pick<SahibindenListing, 'kapak_yolu'> | null }) | null
+export interface OfficeShowingRow extends ShowingInput {
+  id: string
+  musteri_adi: string
+  danisman_id: string
+  danisman_adi: string
+  portfoy_no: string | null
+  portfoy_baslik: string | null
+  portfoy_mahalle: string | null
+  kapak_yolu: string | null
+  benim: boolean
+}
+
+export interface OfficeShowing extends Showing {
+  benim: boolean
+  portfoy: (NonNullable<Showing['portfoy']> & { mahalle: string | null; kapak_yolu: string | null }) | null
 }
 
 export type CalendarPresentation = Pick<LandDealPresentation,

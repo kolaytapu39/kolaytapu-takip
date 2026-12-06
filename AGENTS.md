@@ -54,7 +54,7 @@ README.md       → kurulum adımları (Türkçe)
 - `danisman`:
   - **Portföyler**: tümünü görür (ofis ortak havuzu), ekleyebilir, kendi sorumlu olduklarını düzenleyebilir.
   - **Müşteriler**: yalnızca kendi müşterilerini görür/düzenler.
-  - **Gösterimler**: yalnızca kendi gösterimlerini görür/ekler/düzenler.
+  - **Gösterimler**: aktif danışman ofis gösterimlerini telefon içermeyen `ofis_gosterimleri()` RPC’siyle görür. Kendi gösterimlerini ekler ve düzenler. Başkasının gösterimi salt okunur özetle açılır.
   - **Satışlar**: yalnızca kendi satışlarını görür; ekleyebilir, `tamamlandi` olanı düzenleyemez.
   - Silme yetkisi yok (silme yerine `pasif`/`iptal` durumu).
 

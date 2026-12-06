@@ -273,7 +273,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="musteriler/yeni" element={<CustomerPage profile={profile} />} />
         <Route path="musteriler/:id" element={<CustomerPage profile={profile} />} />
         <Route path="musteriler/:id/duzenle" element={<CustomerPage edit profile={profile} />} />
-        <Route path="takvim" element={<CalendarPage broker={broker} />} />
+        <Route path="takvim" element={<CalendarPage advisorId={profile.id} />} />
         <Route path="gosterim/yeni" element={<ShowingPage profile={profile} />} />
         <Route path="gosterim/:id" element={<ShowingPage profile={profile} />} />
         <Route path="kat-karsiligi" element={<LandDeals profile={profile} />} />
