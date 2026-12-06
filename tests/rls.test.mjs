@@ -166,7 +166,7 @@ test('bugün ve yarın sorgusu RLS, danışman filtresi ve açık görev sıras�
     { ...taskInput(), tarih: yarin, danisman_id: advisorB, saat: '09:00' },
     { ...taskInput(), tarih: yarin, danisman_id: advisorB, tamamlandi: true },
     { ...taskInput(), tarih: yarin, danisman_id: advisorA },
-  ]).select('id'))
+  ], { defaultToNull: false }).select('id'))
   const [today, untimed, timed, , other] = rows.map(row => row.id)
   const ids = async (account, danisman) => success(await account.rpc('gorevler_bugun_yarin', { bugun, danisman })
     .select('id,tarih,saat').order('tarih').order('saat', { nullsFirst: false }).order('id')).map(row => row.id)
