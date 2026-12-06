@@ -1,7 +1,7 @@
 import { makeErrorReporter } from './error-reporting'
 import { createClient, type Session } from '@supabase/supabase-js'
 import type { Task, TaskInput } from '../types'
-import type { DayRange, ExportRecords, Sale, SaleInput, CalendarDayCount, CalendarPresentation, OfficeShowing, OfficeShowingRow } from '../types'
+import type { DayRange, EarningsMonth, ExportRecords, Sale, SaleApprovalValues, SaleCorrection, SaleInput, CalendarDayCount, CalendarPresentation, OfficeShowing, OfficeShowingRow } from '../types'
 import type { LandDealInput, LandDealKind, LandDealPresentation, LandDealPresentationInput, LandDealPrivate, LandDealRecords } from '../types'
 import type { Customer, Filters, OfficeCustomer, Profile, Property, PropertyOwner, PropertyWithListing, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput } from '../types'
 import type { DueCustomer, SystemError, WhatsAppContact, WhatsAppTemplate } from '../types'
@@ -89,7 +89,7 @@ export async function updateProfileName(name: string) {
 }
 
 export async function getProfile(id: string) {
-  const { data, error } = await supabase.from('profiles').select('id,ad_soyad,email,rol,aktif').eq('id', id).single<Profile>()
+  const { data, error } = await supabase.from('profiles').select('id,ad_soyad,email,rol,aktif,varsayilan_danisman_payi_yuzde').eq('id', id).single<Profile>()
   reportError('getProfile', error)
   return result(data, error, 'Hesap bilgileri yüklenemedi.')
 }
@@ -559,9 +559,13 @@ export async function calendarRecentCounts(today: string) {
 
 const saleColumns = `*,portfoy:portfoyler(${propertyColumns}),musteri:musteriler(id,ad_soyad)`
 
-export async function sales(filters: { status?: string; advisor?: string; start?: string; end?: string }, offset: number) {
+export async function sales(filters: { status?: string; advisor?: string; start?: string; end?: string; pending?: boolean; completed?: DayRange }, offset: number) {
   const query = supabase.from('satis_komisyonlari').select(saleColumns)
   if (filters.status) query.eq('durum', filters.status)
+  if (filters.pending) query.in('durum', pendingSaleStatuses)
+  if (filters.completed) query.eq('durum', 'tamamlandi')
+    .gte('tamamlanma_tarihi', istanbulMidnight(filters.completed.start))
+    .lt('tamamlanma_tarihi', istanbulMidnight(filters.completed.end))
   if (filters.advisor) query.eq('danisman_id', filters.advisor)
   if (filters.start) query.gte('created_at', istanbulMidnight(filters.start))
   if (filters.end) query.lt('created_at', istanbulMidnight(shiftDay(filters.end, 1)))
@@ -578,7 +582,41 @@ export async function getSale(id: string) {
   return requiredRow(data, error, 'Satış bulunamadı veya erişim izniniz yok.')
 }
 
-export async function saveSale(values: SaleInput, id?: string) {
+const pendingSaleStatuses = ['kapora', 'tapu_bekleniyor']
+const correctionColumns = 'id,satis_id,created_at,duzelten_id,alan,eski_deger,yeni_deger,gerekce'
+
+export async function pendingSaleCount() {
+  const { count, error } = await supabase.from('satis_komisyonlari').select('id', { count: 'exact', head: true })
+    .in('durum', pendingSaleStatuses)
+  reportError('pendingSaleCount', error)
+  return requiredRow(count, error, 'Onay bekleyen satış sayısı yüklenemedi.')
+}
+
+export async function earningsSummary(range: DayRange, advisor?: string) {
+  type Row = Omit<EarningsMonth, 'ay'> & { ay: string | null; beklenen: number }
+  const { data, error } = await supabase.rpc('kazanc_ozeti', { p_danisman: advisor, p_bas: range.start, p_bit: range.end })
+    .select('ay,satis_adedi,toplam_komisyon,danisman_hakedis,ofis_payi,beklenen').order('ay')
+  reportError('earningsSummary', error)
+  const rows = result(Array.isArray(data) ? data as Row[] : [], error, 'Kazanç özeti yüklenemedi.')
+  return {
+    months: rows.flatMap(row => row.ay ? [{ ...row, ay: row.ay }] : []),
+    pending: rows.find(row => row.ay === null)?.beklenen ?? 0,
+  }
+}
+
+export async function saleCorrections(id: string) {
+  return tableRows<SaleCorrection>('satis_duzeltmeleri', correctionColumns, query => query.eq('satis_id', id))
+}
+
+export async function reviewSale(id: string, values: Partial<SaleApprovalValues>, reason?: string) {
+  const operation = reason === undefined ? 'satis_onayla' : 'satis_duzelt'
+  const args = { p_satis: id, p_degerler: values }
+  const { error } = await supabase.rpc(operation, reason === undefined ? args : { ...args, p_gerekce: reason })
+  reportError(operation, error)
+  result(null, error, 'Satış güncellenemedi. Durumu ve girdiğiniz değerleri kontrol edin.')
+}
+
+export async function saveSale(values: Omit<SaleInput, 'danisman_payi_yuzde'> & Partial<Pick<SaleInput, 'danisman_payi_yuzde'>>, id?: string) {
   const table = supabase.from('satislar')
   const query = id ? table.update(values).eq('id', id) : table.insert(values)
   const { data, error } = await query.select('id').single<{ id: string }>()
@@ -680,6 +718,7 @@ export const exportRecords = {
     return rows
   },
   sales: () => tableRows<Sale>('satis_komisyonlari', saleColumns),
+  corrections: () => tableRows<SaleCorrection>('satis_duzeltmeleri', correctionColumns),
   plots: () => tableRows<ExportRecords['plots'][number]>('kk_arsalar', '*'),
   contractors: () => tableRows<ExportRecords['contractors'][number]>('kk_muteahhitler', '*'),
   presentations: () => allPages(async offset => (await landDealPresentations(offset)).items),

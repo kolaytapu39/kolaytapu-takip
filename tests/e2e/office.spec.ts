@@ -303,3 +303,68 @@ test('arsalar işlem türüne göre eklenir ve filtrelenir, ofis ekranları Men�
     await expect(page.getByRole('heading', { name, exact: true, level: 1 })).toBeVisible()
   }
 })
+
+test('danışmanın satışı broker onayıyla kazanca geçer ve düzeltme gerekçesi görünür', async ({ page, browser }) => {
+  const broker = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  const login = await broker.auth.signInWithPassword({ email: 'broker@example.test', password })
+  expect(login.error).toBeNull()
+  const title = 'Onay Akışı Test Arsası'
+  const { data: property, error } = await broker.from('portfoyler')
+    .insert({ baslik: title, kategori: 'arsa', islem_tipi: 'satilik' }).select('id').single()
+  expect(error).toBeNull()
+  const brokerPage = await browser.newPage()
+
+  try {
+    await signIn(page, 'danisman-b@example.test')
+    await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
+    await page.goto('/satislar/yeni')
+    await page.getByRole('button', { name: new RegExp(title) }).click()
+    await page.getByRole('button', { name: /Ofis Müşterisi/ }).click()
+    await page.getByLabel('Satış tutarı (TL)', { exact: true }).fill('200000')
+    await page.getByLabel('Alıcı komisyonu (TL)', { exact: true }).fill('4000')
+    await expect(page.getByLabel('Danışman payı (%)')).not.toBeEditable()
+    await expect(page.getByLabel('Durum').locator('option', { hasText: 'Tamamlandı' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Satışı kaydet' }).click()
+    await expect(page.getByRole('heading', { name: 'Satış detayı' })).toBeVisible()
+    await page.goto('/menu')
+    await page.getByRole('link', { name: /Kazançlarım · Bu ay/ }).click()
+    const pending = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Onay bekleyen', exact: true }) })
+    await expect(pending.getByRole('link', { name: new RegExp(title) })).toBeVisible()
+
+    await signIn(brokerPage, 'broker@example.test')
+    await expect(brokerPage.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
+    await brokerPage.goto('/menu')
+    await brokerPage.getByRole('link', { name: /Onay bekleyenler \d+/ }).click()
+    await brokerPage.getByRole('link', { name: new RegExp(title) }).click()
+    await brokerPage.getByLabel('Satıcı komisyonu (TL)', { exact: true }).fill('1000')
+    await brokerPage.getByLabel('Danışman payı (%)').fill('40')
+    await expect(brokerPage.getByText('₺2.000', { exact: true })).toBeVisible()
+    await brokerPage.getByRole('button', { name: 'Onayla ve tamamla' }).click()
+    await expect(brokerPage.getByRole('heading', { name: 'Satış detayı' })).toBeVisible()
+
+    await page.reload()
+    await expect(page.locator('.earnings-total')).toHaveText('₺2.000')
+    await expect(pending.getByRole('link', { name: new RegExp(title) })).toHaveCount(0)
+    const sale = page.getByRole('link', { name: title, exact: true })
+    await expect(sale).toBeVisible()
+    await sale.click()
+    await expect(page.getByRole('link', { name: /^(Düzenle|Düzelt)$/ })).toHaveCount(0)
+
+    await brokerPage.getByRole('link', { name: 'Düzelt', exact: true }).click()
+    await brokerPage.getByLabel('Satıcı komisyonu (TL)', { exact: true }).fill('2000')
+    await brokerPage.getByLabel('Gerekçe').fill('Komisyon mutabakatı güncellendi.')
+    await brokerPage.getByRole('button', { name: 'Düzeltmeyi kaydet' }).click()
+    await expect(brokerPage.getByText('Düzeltildi', { exact: true })).toBeVisible()
+
+    await page.goto('/kazanclarim')
+    await expect(page.locator('.earnings-total')).toHaveText('₺2.400')
+    await page.getByText('Düzeltildi', { exact: true }).click()
+    await expect(page.getByText('Komisyon mutabakatı güncellendi.', { exact: true })).toBeVisible()
+    await expect(page.getByText('Satıcı komisyonu · ₺1.000 → ₺2.000')).toBeVisible()
+  } finally {
+    await brokerPage.close()
+    if (property) await broker.from('portfoyler').delete().eq('id', property.id)
+  }
+})

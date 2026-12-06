@@ -8,6 +8,7 @@ import { Field, formValues, Notice, useQuery, useSave } from './components'
 import { CustomerPage, Customers, Properties, PropertyPage } from './records'
 import { Dashboard } from './dashboard'
 import { ExcelExport, OfficeUsers } from './broker-settings'
+import { Earnings, EarningsMenuCard, PendingSales } from './earnings'
 import { SalePage, Sales } from './sales'
 import { CalendarPage } from './calendar'
 import { ShowingPage, ShowingSaved, DailyActivity } from './showings'
@@ -53,18 +54,20 @@ function BottomNav({ taskCount }: { taskCount?: number | null }) {
 
 function BrokerMenu() {
   const { data, error } = useQuery(api.recentSystemErrorCount)
+  const pending = useQuery(api.pendingSaleCount)
   return <MenuGroup title="Broker" items={[
     ['/pano', 'Pano'], ['/satislar', 'Satışlar ve komisyon'],
+    ['/onay-bekleyenler', 'Onay bekleyenler', pending.error, pending.data],
     ['/sistem-hatalari', 'Sistem hataları', error ?? (data === undefined ? 'Özet yükleniyor…' : `Son 7 gün · ${data} hata`)],
   ]} />
 }
 
 function MenuGroup({ title, items, children }: {
-  title: string; items: [string, string, string?][]; children?: React.ReactNode
+  title: string; items: [string, string, string?, number?][]; children?: React.ReactNode
 }) {
   return <section><h2>{title}</h2><div className="menu-group">
-    {items.map(([path, label, detail]) => <Link className="menu-row" to={path} key={path}>
-      <span>{label}{detail && <small className="muted">{detail}</small>}</span><Icon path="m9 6 6 6-6 6" />
+    {items.map(([path, label, detail, count]) => <Link className="menu-row" to={path} key={path}>
+      <span>{label}{count !== undefined && <> <span className="sale-badge">{count}</span></>}{detail && <small className="muted">{detail}</small>}</span><Icon path="m9 6 6 6-6 6" />
     </Link>)}
     {children}
   </div></section>
@@ -77,6 +80,7 @@ function Menu({ profile }: { profile: Profile }) {
       <p className="muted">{profile.ad_soyad} · {profile.rol === 'broker' ? 'Broker' : 'Danışman'}</p>
       <h1>Menü</h1>
     </div></div>
+    <EarningsMenuCard />
     <MenuGroup title="Ofis" items={[[ '/portfoyler', 'Portföyler'], ['/takvim', 'Takvim'],
       ['/muteahhitler', 'Müteahhitler'], ['/ilanlar', 'İlanlar']]} />
     {profile.rol === 'broker' && <BrokerMenu />}
@@ -355,6 +359,9 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="musteriler/yeni" element={<CustomerPage profile={profile} />} />
         <Route path="musteriler/:id" element={<CustomerPage profile={profile} />} />
         <Route path="musteriler/:id/duzenle" element={<CustomerPage edit profile={profile} />} />
+        <Route path="kazanclarim" element={<Earnings profile={profile} />} />
+        {broker && <Route path="onay-bekleyenler" element={<PendingSales queue />} />}
+        {broker && <Route path="onay-bekleyenler/:id" element={<SalePage profile={profile} approve />} />}
         <Route path="satislar" element={<Sales profile={profile} />} />
         <Route path="satislar/yeni" element={<SalePage profile={profile} />} />
         <Route path="satislar/:id" element={<SalePage profile={profile} />} />

@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`sekiz Excel sayfasının başlıklarını ve sırasını korur 1`] = `
+exports[`dokuz Excel sayfasının başlıklarını ve sırasını korur 1`] = `
 [
   [
     "Müşteriler",
@@ -17,6 +17,10 @@ exports[`sekiz Excel sayfasının başlıklarını ve sırasını korur 1`] = `
   [
     "Satışlar",
     "Satış ID | Portföy no | Portföy | Müşteri ID | Alıcı / kiracı | Danışman | İşlem tipi | Tutar (TL) | Alıcı komisyonu (TL) | Satıcı komisyonu (TL) | Danışman payı (%) | Toplam komisyon (TL) | Danışman hakedişi (TL) | Ofis payı (TL) | Durum | Kapora tarihi | Tapu tarihi | Tamamlanma tarihi | Kayıt tarihi | Notlar",
+  ],
+  [
+    "Satış düzeltmeleri",
+    "Düzeltme ID | Satış ID | Tarih ve saat | Düzelten | Alan | Eski değer | Yeni değer | Gerekçe",
   ],
   [
     "Kat karşılığı arsalar",
