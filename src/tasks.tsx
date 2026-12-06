@@ -368,29 +368,28 @@ function TaskCalendarAction({ task, userId }: { task: Task; userId: string }) {
   const [readyUrl, setReadyUrl] = useState<string>()
 
   function prepare() {
-    setReadyUrl(undefined)
     void save.run(async () => {
-      const url = await api.publishTaskCalendar(userId, task.id, taskIcs(task))
-      const standalone = (navigator as Navigator & { standalone?: boolean }).standalone ||
-        window.matchMedia('(display-mode: standalone)').matches
-      if (standalone) {
-        window.location.href = url
-      } else {
-        const tab = window.open(url, '_blank')
-        if (tab) tab.opener = null
-        else setReadyUrl(url)
+      let timer: number | undefined
+      try {
+        const timeout = new Promise<never>((_, reject) => {
+          timer = window.setTimeout(() => reject(new Error('Takvim dosyası zamanında hazırlanamadı. Tekrar deneyebilirsiniz.')), 15_000)
+        })
+        setReadyUrl(await Promise.race([api.publishTaskCalendar(userId, task.id, taskIcs(task)), timeout]))
+      } finally {
+        window.clearTimeout(timer)
       }
     })
   }
 
   return <div className="form">
     <div className="task-actions">
-      <button type="button" className="secondary" disabled={save.busy} onClick={prepare}>
-        {save.busy ? 'Hazırlanıyor…' : 'iPhone takvimime ekle'}
-      </button>
+      {readyUrl ? <a className="secondary" href={readyUrl} target="_blank" rel="noopener">Takvimde aç</a> :
+        <button type="button" className="secondary" disabled={save.busy} onClick={prepare}>
+          {save.busy ? 'Hazırlanıyor…' : 'iPhone takvimime ekle'}
+        </button>}
       <a className="secondary" href={googleTaskUrl(task)} target="_blank" rel="noreferrer">Google Takvim'e ekle</a>
-      {readyUrl && <a className="secondary" href={readyUrl} target="_blank" rel="noopener noreferrer">Takvim dosyasını aç</a>}
     </div>
+    {readyUrl && <p className="muted">Açılan ekranda Ekle'ye dokunun.</p>}
     {save.error && <Notice error>{save.error}</Notice>}
   </div>
 }

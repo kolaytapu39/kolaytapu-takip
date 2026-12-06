@@ -399,3 +399,17 @@ test('özel takvim dosyalarını yalnız kendi klasöründeki oturum sahibi yön
     success(await calendar.remove([path]))
   }
 })
+
+test('oturum için gereken profil sütunları okunur ve komisyon sütunu korumalı kalır', async () => {
+  for (const [account, id, role] of [
+    [advisor, advisorB, 'danisman'],
+    [broker, '00000000-0000-4000-8000-000000000001', 'broker'],
+  ]) {
+    const ownProfile = columns => account.from('profiles').select(columns).eq('id', id).single()
+    const profile = success(await ownProfile('id,ad_soyad,email,rol,aktif'))
+    assert.equal(profile.rol, role)
+    assert.equal(profile.aktif, true)
+    assert.equal((await ownProfile('*')).error?.code, '42501')
+    assert.equal((await ownProfile('varsayilan_danisman_payi_yuzde')).error?.code, '42501')
+  }
+})
