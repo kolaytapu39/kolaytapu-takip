@@ -43,7 +43,8 @@ README.md       → kurulum adımları (Türkçe)
 
 ## 4. Görsel kimlik
 
-- Renkler: koyu kömür `#1A1A1A` (üst bar, alt menü), altın sarısı `#FFD400` (vurgular, ana butonlar), beyaz/açık gri içerik zemini.
+- Inter, `#F6F5F1` sayfa zemini, beyaz kartlar, `#1A1A1A` metin ve `#6B675F` ikincil metin kullanın. Renk ve ölçüleri `src/style.css` değişkenlerinden alın.
+- Yalnız üç düğme türü kullanın: ana eylem, beyaz kenarlıklı ikincil eylem ve seçim kapsülü/segment. Ekran başına en fazla bir sarı ana eylem kullanın. Tehlikeli eylemleri kırmızı metin bağlantısı olarak gösterin.
 - Büyük dokunma alanları (min 44px), alt sekme menüsü, iPhone çentik/safe-area desteği (`env(safe-area-inset-*)`).
 - Uygulama adı: **Kolay Tapu Takip**, kısa ad: **KT Takip**.
 - Türkçe karakterler (ç ğ ı İ ö ş ü) her yerde düzgün görünmeli; arama büyük/küçük harf ve Türkçe karakter duyarsız olsun (`ilike` + `unaccent` veya istemci tarafında normalize).
@@ -97,14 +98,14 @@ Tüm tablolarda: `id uuid pk default gen_random_uuid()`, `created_at timestamptz
 
 ## 8. Ekranlar
 
-Alt sekme menüsü: **Bugün · Gösterim+ · Müşteriler · Portföyler · Pano** (Pano yalnızca broker'a; danışmana "Benim" ekranı).
+Ana menü: **Görevler · Gösterim · Müşteriler · Arsalar · Menü**. Aynı beş öğe geniş ekranda sol kenar çubuğundadır. Broker araçlarına **Menü** üzerinden erişilir.
 
-1. **Bugün**: Bugünkü gösterimlerim, takip tarihi bugün/geçmiş olan müşterilerim (kırmızı), hızlı "Gösterim Ekle" butonu.
+1. **Görevler**: Açılış ekranı. Hafta şeridi, aylık görev takvimi, hızlı ekleme, geciken görevler ve yarının görevleri. Bugünkü ofis işleri bölümü müşteri takiplerini ve gösterimleri içerir.
 2. **Gösterim Ekle** (en önemli ekran — 30 saniyede doldurulabilmeli):
    - Portföy seç (aramalı liste: no, başlık, mahalle) **veya** "Ofis dışı ev" → serbest adres.
    - Müşteri seç (ad/telefon ile ara) **veya** "Yeni müşteri" → sadece ad + telefon ile anında oluştur (çakışma kontrolü çalışır).
-   - İlgi: 5 büyük buton (1–5), Sonuç: çipler, Not, Takip tarihi (varsayılan bugün + 2 gün, hızlı seçenekler: Yarın / 3 gün / 1 hafta).
-   - Tarih/saat varsayılan "şimdi". Kaydet → "Bugün" ekranına dön.
+   - İlgi: 5 seçenek, Sonuç: kapsüller, Not, Görev olarak hatırlat (varsayılan kapalı). Açıldığında seçilen takip tarihine müşteri ve portföy bağlantılı görev eklenir.
+   - Tarih/saat varsayılan "şimdi". Kaydet → başarı ekranında WhatsApp şablonu ve Görevlere dön eylemi.
 3. **Müşteriler**: liste + filtre (sıcaklık, durum, takibi geçmiş) + arama. Detayda: bilgiler, **gezdiği evlerin zaman çizelgesi**, tek tuşla Ara (`tel:`) ve WhatsApp (`https://wa.me/90XXXXXXXXXX`).
 4. **Portföyler**: liste + filtre (kategori, işlem, durum, danışman). Detayda: **bu evi gezen tüm müşteriler** (tarih, danışman, ilgi, sonuç), toplam gösterim sayısı.
 5. **Satışlar**: liste, yeni satış formu, komisyon özeti.

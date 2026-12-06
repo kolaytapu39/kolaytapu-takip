@@ -20,7 +20,7 @@ exports[`sekiz Excel sayfasının başlıklarını ve sırasını korur 1`] = `
   ],
   [
     "Kat karşılığı arsalar",
-    "Arsa ID | Mahalle | Ada | Parsel | Arsa alanı (m²) | İmar durumu | Kat adedi | Emsal | TAKS | Taban oturumu (m²) | Normal kat (m²) | Toplam inşaat alanı (m²) | Sahibe oran (%) | Arsa sahibi | Arsa sahibi telefonu | Talepler | Kaynak | Durum | Danışman | Kayıt tarihi | Notlar",
+    "Arsa ID | Mahalle | Ada | Parsel | Arsa alanı (m²) | İmar durumu | Kat adedi | Emsal | TAKS | Taban oturumu (m²) | Normal kat (m²) | Toplam inşaat alanı (m²) | İşlem türü | Satış fiyatı (TL) | İstenen oran ve talepler | Arsa sahibi | Arsa sahibi telefonu | Önceki talepler | Kaynak | Durum | Danışman | Kayıt tarihi | Notlar",
   ],
   [
     "Kat karşılığı müteahhitler",
@@ -28,7 +28,7 @@ exports[`sekiz Excel sayfasının başlıklarını ve sırasını korur 1`] = `
   ],
   [
     "Kat karşılığı sunumlar",
-    "Sunum ID | Tarih | Arsa ID | Mahalle | Ada | Parsel | Müteahhit ID | Müteahhit | Firma | Danışman | Sonuç | Teklif oranı (%) | Kayıt tarihi | Notlar",
+    "Sunum ID | Tarih | Arsa ID | Mahalle | Ada | Parsel | Arsa işlem türü | Arsa satış fiyatı (TL) | Arsa talepleri | Müteahhit ID | Müteahhit | Firma | Danışman | Sonuç | Teklif oranı (%) | Kayıt tarihi | Notlar",
   ],
   [
     "Görevler",

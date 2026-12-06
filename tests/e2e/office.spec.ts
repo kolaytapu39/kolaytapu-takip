@@ -1,6 +1,7 @@
+import { createClient } from '@supabase/supabase-js'
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { day, displayDate, displayWeekdayDate, shiftDay } from '../../src/lib/format'
+import { day, displayDate, shiftDay } from '../../src/lib/format'
 
 const password = 'Yerel-Test-2026!'
 
@@ -20,15 +21,17 @@ test('danışman ilk şifresini değiştirir, takip, gösterim, takvim ve satı�
   await page.getByLabel('Yeni şifre tekrar').fill('Yeni-Yerel-Test-2026!')
   await page.getByRole('button', { name: 'Kaydet ve devam et' }).click()
 
-  const followUps = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Bugün aranacaklar' }) })
+  await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
+  await page.getByText('Bugünkü ofis işleri', { exact: true }).click()
+  const followUps = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Müşteri takipleri' }) })
   await expect(followUps.getByText('Aranacak Müşteri')).toBeVisible()
   await expect(followUps.getByRole('link', { name: 'Ara', exact: true })).toHaveAttribute('href', 'tel:+905550000011')
   await page.getByRole('link', { name: 'Müşteriler', exact: true }).click()
-  await page.getByRole('link', { name: 'Ofis Müşterileri' }).click()
+  await page.getByRole('link', { name: 'Ofis', exact: true }).click()
   await expect(page.getByText('Ofis Müşterisi', { exact: true })).toBeVisible()
   await expect(page.getByText('+447700900012')).toHaveCount(0)
 
-  await page.getByRole('link', { name: 'Müşteri ekle' }).click()
+  await page.getByRole('link', { name: '+ Yeni', exact: true }).click()
   await page.getByLabel('Ad soyad').fill('Uluslararası Müşteri')
   await page.getByLabel('Telefon', { exact: true }).fill('+44 7700 900099')
   await page.getByRole('button', { name: 'Kaydet', exact: true }).click()
@@ -40,10 +43,11 @@ test('danışman ilk şifresini değiştirir, takip, gösterim, takvim ve satı�
     .toHaveAttribute('href', /^https:\/\/wa\.me\/447700900099\?text=/)
   await page.getByRole('button', { name: 'Kapat', exact: true }).click()
 
-  await page.getByRole('link', { name: 'Gösterim+' }).click()
+  await page.getByRole('link', { name: 'Gösterim', exact: true }).click()
   await page.getByRole('radio', { name: 'Ofis dışı ev', exact: true }).check()
   await page.getByLabel('Ofis dışı adres').fill('Takvim Test Adresi')
   await page.getByRole('button', { name: /Aranacak Müşteri/ }).click()
+  await page.getByText('+ Ayrıntılar', { exact: true }).click()
   const date = (await page.getByLabel('Gösterim tarihi ve saati (Türkiye)').inputValue()).slice(0, 10)
   await page.getByLabel('Gösterim tarihi ve saati (Türkiye)').fill(date + 'T12:00')
   await page.getByRole('button', { name: 'Gösterimi kaydet' }).click()
@@ -74,30 +78,31 @@ test('danışman ilk şifresini değiştirir, takip, gösterim, takvim ve satı�
 
 test('broker Pano, hata kaydı, temizleme ve Excel indirmeyi kullanır', async ({ page }) => {
   await signIn(page, 'broker@example.test')
-  await expect(page.getByRole('link', { name: 'Ayarlar' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
   const logged = page.waitForResponse(response => response.url().endsWith('/rest/v1/hata_kayitlari') && response.request().method() === 'POST')
   await page.evaluate(() => {
     const error = new Error('Tarayıcı hata kayıt testi')
     for (let i = 0; i < 3; i++) window.dispatchEvent(new ErrorEvent('error', { error }))
   })
   expect((await logged).status()).toBe(201)
-  await page.goto('/ayarlar')
+  await page.goto('/sistem-hatalari')
   const logs = page.locator('#sistem-hatalari')
   await expect(async () => {
     await page.reload()
     await expect(logs.getByText('Tarayıcı hata kayıt testi', { exact: true })).toHaveCount(1, { timeout: 1000 })
   }).toPass({ timeout: 10_000 })
-  await expect(page.getByText(/^Uygulama sürümü [0-9a-f]{7,}$/)).toBeVisible()
 
   await page.goto('/pano')
   await expect(page.getByRole('heading', { name: 'Pano' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Son 20 gösterim' })).toBeVisible()
   await page.getByRole('link', { name: 'Kayıtları aç' }).click()
-  await expect(logs.getByRole('heading', { name: 'Sistem hataları' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sistem hataları' })).toBeVisible()
   page.once('dialog', dialog => dialog.accept())
   await logs.getByRole('button', { name: 'Temizle' }).click()
   await expect(logs.getByText('Hata kaydı yok.')).toBeVisible()
 
+  await page.goto('/ayarlar')
+  await expect(page.getByText(/^Uygulama sürümü [0-9a-f]{7,}$/)).toBeVisible()
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Hepsini indir (.xlsx)' }).click()
   expect((await download).suggestedFilename()).toMatch(/^KolayTapu_Hepsi_\d{4}-\d{2}-\d{2}\.xlsx$/)
@@ -105,7 +110,7 @@ test('broker Pano, hata kaydı, temizleme ve Excel indirmeyi kullanır', async (
 
 test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve tamamlar', async ({ page }) => {
   await signIn(page, 'danisman-b@example.test')
-  await expect(page.getByRole('heading', { name: 'Bugünkü görevler' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
   await expect(page.getByText('Daire dosyasını hazırla', { exact: true })).toBeVisible()
   await page.getByRole('navigation', { name: 'Ana menü' }).getByRole('link', { name: /Görevler/ }).click()
   await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
@@ -120,12 +125,14 @@ test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve ta
   await editor.locator('select[name="hatirlat"]').selectOption('15')
   await editor.getByLabel('Not', { exact: true }).fill('Belgeleri hazırla')
   await editor.getByRole('button', { name: 'Kaydet', exact: true }).click()
-  const upcoming = page.getByRole('region', { name: /^Yaklaşan görevler/ })
+  const upcoming = page.getByRole('region', { name: /^Yarın ·/ })
   const row = page.getByRole('listitem').filter({ hasText: title })
   await expect(row).toBeVisible()
 
+  await row.getByRole('link', { name: new RegExp(title) }).click()
+  await expect(page.getByRole('heading', { name: 'Görevi düzenle' })).toBeVisible()
   const downloadEvent = page.waitForEvent('download')
-  await row.getByRole('button', { name: 'iPhone takvimime ekle' }).click()
+  await page.getByRole('button', { name: 'iPhone takvimime ekle' }).click()
   const download = await downloadEvent
   expect(download.suggestedFilename()).toBe('KolayTapu_Gorev.ics')
   const ics = await readFile(await download.path(), 'utf8')
@@ -133,8 +140,9 @@ test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve ta
   expect(ics).toContain('TRIGGER:-PT15M')
   expect(ics).toContain('DESCRIPTION:Belgeleri hazırla')
 
-  await row.getByRole('button', { name: 'Yarına ertele' }).click()
+  await page.getByRole('button', { name: 'Yarına ertele' }).click()
   await expect(upcoming.getByRole('listitem').filter({ hasText: title })).toBeVisible()
+  await page.getByRole('button', { name: 'Aylık görev takvimini aç' }).click()
   const calendar = page.getByRole('region', { name: 'Görev takvimi' })
   if (today.slice(0, 7) !== tomorrow.slice(0, 7)) {
     await calendar.getByRole('button', { name: 'Sonraki ay' }).click()
@@ -146,17 +154,18 @@ test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve ta
   await page.getByRole('button', { name: 'Tamamlananlar', exact: true }).click()
   await expect(row).toBeVisible()
 
-  await row.getByRole('button', { name: 'Sil', exact: true }).click()
+  await row.getByRole('link', { name: new RegExp(title) }).click()
+  await page.getByRole('button', { name: 'Sil', exact: true }).click()
   await page.getByRole('dialog', { name: 'Görevi sil' }).getByRole('button', { name: 'Sil', exact: true }).click()
   await expect(row).toHaveCount(0)
 })
 
-test('yarına eklenen açık görev Bugün ve Yaklaşan görevler üzerinden bulunur', async ({ page }) => {
+test('yarına eklenen açık görev açılış ekranının Yarın bölümünde bulunur', async ({ page }) => {
   const tomorrow = day(1)
   await signIn(page, 'danisman-b@example.test')
-  await page.getByRole('navigation', { name: 'Ana menü' }).getByRole('link', { name: /Görevler/ }).click()
+  await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
 
-  const upcoming = page.getByRole('region', { name: 'Yaklaşan görevler · Yarın (' + displayWeekdayDate(tomorrow) + ')' })
+  const upcoming = page.getByRole('region', { name: /^Yarın ·/ })
   await expect(upcoming.getByText('Yarın için görev yok')).toBeVisible()
   await upcoming.getByRole('button', { name: '+ Yarına görev ekle' }).click()
   const editor = page.getByRole('dialog', { name: 'Görev ekle' })
@@ -167,14 +176,130 @@ test('yarına eklenen açık görev Bugün ve Yaklaşan görevler üzerinden bul
   await editor.getByRole('button', { name: 'Kaydet', exact: true }).click()
   const row = upcoming.getByRole('listitem').filter({ hasText: title })
   await expect(row).toContainText('09:30')
-  await expect(row.getByRole('button', { name: 'iPhone takvimime ekle' })).toBeVisible()
-
-  await page.goto('/')
-  await page.getByRole('link', { name: 'Yarın: 1 görev' }).click()
-  const calendar = page.getByRole('region', { name: 'Görev takvimi' })
-  await expect(calendar.getByRole('button', { name: new RegExp('^' + displayDate(tomorrow)) })).toHaveAttribute('aria-pressed', 'true')
-  const tomorrowRow = page.getByRole('listitem').filter({ hasText: title })
-  await tomorrowRow.getByRole('button', { name: 'Sil', exact: true }).click()
+  await page.reload()
+  await expect(row).toContainText('09:30')
+  await row.getByRole('link', { name: new RegExp(title) }).click()
+  await expect(page.getByLabel('Tarih', { exact: true })).toHaveValue(tomorrow)
+  await page.getByRole('button', { name: 'Sil', exact: true }).click()
   await page.getByRole('dialog', { name: 'Görevi sil' }).getByRole('button', { name: 'Sil', exact: true }).click()
-  await expect(tomorrowRow).toHaveCount(0)
+  await expect(upcoming.getByText('Yarın için görev yok')).toBeVisible()
+})
+
+test('açılışta hızlı görev eklenir, gösterimde görev yalnız istenirse oluşur', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page, 'danisman-b@example.test')
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
+  const nav = page.getByRole('navigation', { name: 'Ana menü' })
+  await expect(nav.getByRole('link')).toHaveCount(5)
+  const bar = (await nav.boundingBox())!
+  expect(bar.y + bar.height).toBe(844)
+  const title = '14:00 tapu randevusu'
+  await page.getByRole('textbox', { name: /^Görev yaz/ }).fill(title)
+  await page.getByRole('button', { name: 'Ekle', exact: true }).click()
+  const quickTask = page.getByRole('listitem').filter({ hasText: title })
+  await expect(quickTask.getByText('14:00', { exact: true })).toBeVisible()
+
+  const client = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  const { data: session, error: loginError } = await client.auth.signInWithPassword({
+    email: 'danisman-b@example.test', password,
+  })
+  expect(loginError).toBeNull()
+  const customer = '00000000-0000-4000-8000-000000000012'
+  const property = '00000000-0000-4000-8000-000000000021'
+  const reminderTitle = 'Ofis Müşterisi – gösterim dönüşü'
+  const relatedTasks = () => client.from('gorevler').select('baslik,tarih,saat,danisman_id,musteri_id,portfoy_id')
+    .eq('musteri_id', customer).eq('baslik', reminderTitle)
+  const initial = await relatedTasks()
+  expect(initial.error).toBeNull()
+  const firstCount = initial.data!.length
+
+  async function saveShowing(remind: boolean) {
+    await page.getByRole('link', { name: 'Gösterim', exact: true }).click()
+    await page.getByRole('button', { name: /Ofis Müşterisi/ }).click()
+    await page.getByRole('button', { name: /Merkez Test Dairesi/ }).click()
+    const toggle = page.getByRole('switch', { name: 'Görev olarak hatırlat' })
+    await expect(toggle).not.toBeChecked()
+    if (remind) {
+      await toggle.check()
+      await page.getByRole('radio', { name: 'Yarın', exact: true }).check()
+    }
+    await page.getByRole('button', { name: 'Gösterimi kaydet' }).click()
+    await expect(page.getByRole('heading', { name: 'Gösterim kaydedildi' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'WhatsApp', exact: true })).toHaveClass(/secondary/)
+    const showingId = new URL(page.url()).pathname.split('/')[2]
+    const showing = await client.from('gosterimler').select('takip_tarihi').eq('id', showingId).single()
+    expect(showing.error).toBeNull()
+    expect(showing.data!.takip_tarihi).toBe(remind ? day(1) : null)
+  }
+
+  await saveShowing(false)
+  expect((await relatedTasks()).data).toHaveLength(firstCount)
+  const followUp = await client.from('musteriler').select('sonraki_takip').eq('id', customer).single()
+  expect(followUp.error).toBeNull()
+  expect(followUp.data!.sonraki_takip).toBeNull()
+  await saveShowing(true)
+  const after = await relatedTasks()
+  expect(after.error).toBeNull()
+  expect(after.data).toHaveLength(firstCount + 1)
+  expect(after.data).toContainEqual({
+    baslik: reminderTitle, tarih: day(1), saat: null, danisman_id: session.user!.id,
+    musteri_id: customer, portfoy_id: property,
+  })
+  await page.getByRole('link', { name: 'Müşteriler', exact: true }).click()
+  await expect(page.getByRole('link', { name: 'Son gösterilen' })).toHaveAttribute('aria-current', 'page')
+  const recent = page.getByRole('listitem').filter({ hasText: 'Ofis Müşterisi' })
+  await expect(recent).toContainText('Merkez Test Dairesi · KT-')
+  await expect(recent.getByRole('link', { name: 'Ara' })).toHaveAttribute('href', 'tel:+447700900012')
+  const other = page.getByRole('listitem').filter({ hasText: 'Aranacak Müşteri' })
+  await expect(other).toBeVisible()
+  await expect(other.getByRole('link', { name: 'Ara', exact: true })).toHaveCount(0)
+})
+
+test('arsalar işlem türüne göre eklenir ve filtrelenir, ofis ekranları Menü’den açılır', async ({ page }) => {
+  await signIn(page, 'broker@example.test')
+  const nav = page.getByRole('navigation', { name: 'Ana menü' })
+  await expect(nav.getByRole('link')).toHaveCount(5)
+  const sidebar = (await nav.boundingBox())!
+  expect(sidebar.x).toBe(0)
+  expect(sidebar.height).toBe(page.viewportSize()!.height)
+  await nav.getByRole('link', { name: 'Arsalar' }).click()
+  await page.getByRole('link', { name: '+ Arsa ekle' }).click()
+  const demand = '%30–35 arası, toplam 15 daire istiyor'
+  await page.getByLabel('İstenen oran ve talepler').fill(demand)
+  await page.getByLabel('Mahalle', { exact: true }).fill('Kat Karşılığı Test Mahallesi')
+  await page.getByLabel('Arsa sahibi', { exact: true }).fill('Kat Karşılığı Test Sahibi')
+  await page.getByRole('button', { name: 'Arsayı kaydet' }).click()
+  await expect(page.getByRole('heading', { name: 'Kat Karşılığı Test Mahallesi' })).toBeVisible()
+  await expect(page.getByText(demand, { exact: true })).toBeVisible()
+
+  await nav.getByRole('link', { name: 'Arsalar' }).click()
+  await page.getByRole('link', { name: '+ Arsa ekle' }).click()
+  await page.getByRole('radio', { name: 'Satılık' }).check()
+  await page.getByLabel('Mahalle', { exact: true }).fill('Satılık Test Mahallesi')
+  await page.getByLabel('Arsa sahibi', { exact: true }).fill('Satılık Test Sahibi')
+  await page.getByLabel('Satış fiyatı (TL)').fill('1250000')
+  await expect(page.getByLabel('Satış fiyatı (TL)')).toHaveValue('1.250.000')
+  await page.getByRole('button', { name: 'Arsayı kaydet' }).click()
+  await expect(page.getByRole('heading', { name: 'Satılık Test Mahallesi' })).toBeVisible()
+
+  await nav.getByRole('link', { name: 'Arsalar' }).click()
+  const sale = page.getByRole('link', { name: /Satılık Test Mahallesi/ })
+  const swap = page.getByRole('link', { name: /Kat Karşılığı Test Mahallesi/ })
+  await expect(sale).toContainText('1.250.000')
+  await expect(swap).toContainText(demand)
+  await page.getByRole('radio', { name: 'Kat karşılığı', exact: true }).check()
+  await expect(sale).toHaveCount(0)
+  await expect(swap).toBeVisible()
+  await page.getByRole('radio', { name: 'Satılık', exact: true }).check()
+  await expect(swap).toHaveCount(0)
+  await expect(sale).toBeVisible()
+
+  for (const name of ['Portföyler', 'Takvim', 'Müteahhitler']) {
+    await nav.getByRole('link', { name: 'Menü', exact: true }).click()
+    await page.getByRole('link', { name, exact: true }).click()
+    await expect(page.getByRole('heading', { name, exact: true, level: 1 })).toBeVisible()
+  }
 })

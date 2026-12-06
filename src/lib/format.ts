@@ -111,3 +111,7 @@ export function weekRange(date: string, offset = 0) {
   const start = shiftDay(date, 7 * offset - (weekday + 6) % 7)
   return { start, end: shiftDay(start, 7) }
 }
+
+export function quickTaskTime(text: string) {
+  return text.match(/(?<![\d:])(?:[01]\d|2[0-3]):[0-5]\d(?![\d:])/)?.[0] ?? null
+}

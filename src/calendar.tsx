@@ -3,6 +3,7 @@ import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { Field, Notice, showingPath, useQuery } from './components'
 import * as api from './lib/api'
 import { day, displayTime, listingTitle, money, outcomes, presentationOutcomes, shiftDay, weekRange, monthRange } from './lib/format'
+import { Icon } from './icon'
 import { PropertyCover } from './property-card'
 import type { CalendarPresentation, OfficeShowing } from './types'
 
@@ -68,10 +69,13 @@ export function CalendarPage({ advisorId }: { advisorId: string }) {
     if (Math.abs(x) >= 65 && Math.abs(x) > 1.5 * Math.abs(clientY - origin.y)) move(x < 0 ? 1 : -1)
   }}>
     <header className="calendar-header">
-      <div className="calendar-heading">
-        <button className="secondary" type="button" aria-label={'Önceki ' + views[view].toLocaleLowerCase('tr-TR')} onClick={() => move(-1)}>←</button>
-        <h1 aria-live="polite">{title}</h1>
-        <button className="secondary" type="button" aria-label={'Sonraki ' + views[view].toLocaleLowerCase('tr-TR')} onClick={() => move(1)}>→</button>
+      <div className="page-heading"><div><p className="muted" aria-live="polite">{title}</p><h1>Takvim</h1></div>
+        <div className="flex gap-2">
+          <button className="secondary icon-button" type="button" aria-label={'Önceki ' + views[view].toLocaleLowerCase('tr-TR')}
+            onClick={() => move(-1)}><Icon path="m15 6-6 6 6 6" /></button>
+          <button className="secondary icon-button" type="button" aria-label={'Sonraki ' + views[view].toLocaleLowerCase('tr-TR')}
+            onClick={() => move(1)}><Icon path="m9 6 6 6-6 6" /></button>
+        </div>
       </div>
       <div className="calendar-views" role="group" aria-label="Takvim görünümü">
         {(Object.keys(views) as View[]).map(item => <button key={item} type="button" aria-pressed={view === item}
@@ -81,7 +85,7 @@ export function CalendarPage({ advisorId }: { advisorId: string }) {
         <button className="secondary" type="button" onClick={() => navigate(shiftDay(today, -1), 'gun')}>Dün</button>
         <button className="secondary" type="button" onClick={() => navigate(today, 'gun')}>Bugün</button>
         <Field label="Tarih seç" type="date" value={date} onChange={event => navigate(event.target.value)} />
-        <button className={onlyMine ? 'primary' : 'secondary'} type="button" aria-pressed={onlyMine}
+        <button className="secondary selection-button" type="button" aria-pressed={onlyMine}
           onClick={() => setSelectedAdvisors(onlyMine ? [] : [advisorId])}>Sadece benim</button>
         <AdvisorFilter selected={selectedAdvisors} change={setSelectedAdvisors} />
       </div>
@@ -163,7 +167,7 @@ function ShowingRow({ row }: { row: OfficeShowing }) {
     </span> : <span>{row.disaridan_adres || 'Portföy bilgisi yok'}</span>}
     <span className="calendar-row-meta">
       <span className="calendar-interest" aria-label={'İlgi ' + row.ilgi + '/5'}>
-        <span aria-hidden="true">{'★'.repeat(row.ilgi)}{'☆'.repeat(5 - row.ilgi)}</span>
+        {row.ilgi}/5 ilgi
       </span>
       <span className="calendar-badge">{outcomes[row.sonuc]}</span>
       {row.teklif_tutari !== null && <strong>{money(row.teklif_tutari)}</strong>}

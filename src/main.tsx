@@ -10,7 +10,7 @@ import { Dashboard } from './dashboard'
 import { ExcelExport, OfficeUsers } from './broker-settings'
 import { SalePage, Sales } from './sales'
 import { CalendarPage } from './calendar'
-import { ShowingPage, ShowingSaved, Today } from './showings'
+import { ShowingPage, ShowingSaved, DailyActivity } from './showings'
 import { SahibindenImportPage, SahibindenListingPage, SahibindenListings } from './sahibinden'
 import { LandDealPage, LandDeals } from './land-deals'
 import type { Profile } from './types'
@@ -18,66 +18,85 @@ import { day } from './lib/format'
 import { SystemErrors } from './system-errors'
 import { appVersion } from './lib/error-reporting'
 import { WhatsAppSettings } from './whatsapp'
-import { TasksPage } from './tasks'
+import { TaskEditPage, TasksPage } from './tasks'
+import { Icon } from './icon'
+import miniature from '/arkaplan-minyatur.svg?url'
 import './style.css'
 
+document.documentElement.style.setProperty('--miniature', `url("${miniature}")`)
+
 const tabs = [
-  { to: '/', label: 'Bugün', icon: 'M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4 M8 15h3' },
-  { to: '/gosterim/yeni', label: 'Gösterim+', icon: 'M12 5v14 M5 12h14' },
+  { to: '/', label: 'Görevler', icon: 'M3 5h6v6H3z M4 7l2 2 4-5 M13 8h8 M3 14h6v6H3z M13 17h8' },
+  { to: '/gosterim/yeni', label: 'Gösterim', icon: 'M12 5v14 M5 12h14' },
   { to: '/musteriler', label: 'Müşteriler', icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M17 15a4 4 0 0 1 5 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M16 3a4 4 0 0 1 0 8' },
-  { to: '/portfoyler', label: 'Portföyler', icon: 'M3 10l9-7 9 7v10H3z M9 20v-7h6v7' },
-  { to: '/gorevler', label: 'Görevler', icon: 'M3 5h6v6H3z M4 7l2 2 4-5 M13 8h8 M3 14h6v6H3z M13 17h8' },
-  { to: '/ilanlar', label: 'İlanlar', icon: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5' },
-  { to: '/kat-karsiligi', label: 'Kat Karşılığı', icon: 'M3 21h18 M5 21V8l7-5 7 5v13 M9 21v-6h6v6 M9 10h6' },
-  { to: '/takvim', label: 'Takvim', icon: 'M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4 M8 15h3 M13 15h3' },
+  { to: '/arsalar', label: 'Arsalar', icon: 'M3 21h18 M5 21V8l7-5 7 5v13 M9 21v-6h6v6 M9 10h6' },
+  { to: '/menu', label: 'Menü', icon: 'M4 6h16 M4 12h16 M4 18h16' },
 ]
 
-function TabIcon({ path }: { path: string }) {
-  return <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.75"
-    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
-}
-
-const salesTab = { to: '/satislar', label: 'Satışlar', icon: 'M4 7h16v12H4z M4 11h16 M8 15h3' }
-const dashboardTab = { to: '/pano', label: 'Pano', icon: 'M4 20h16 M7 17v-5 M12 17V8 M17 17V4' }
-
-function BottomNav({ broker, dueCount, taskCount }: { broker: boolean; dueCount?: number | null; taskCount?: number | null }) {
-  const location = useLocation()
-  const [open, setOpen] = useState(false)
-  const primary = tabs.slice(0, 5)
-  const desktop = tabs.slice(5)
-  const extra = [...(broker ? [dashboardTab] : []), salesTab, ...desktop]
-  const activeTab = extra.find(tab => location.pathname.startsWith(tab.to))
-  const activeClass = activeTab ? desktop.includes(activeTab) ? ' tabbar-mobile-active' : ' active' : ''
-  const link = ({ to, label, icon }: typeof tabs[number], className?: string) =>
-    <NavLink key={to} to={to} end={to === '/'} className={className} onClick={() => setOpen(false)}>
-      <span className="tab-icon"><TabIcon path={icon} />
-        {to === '/' && Boolean(dueCount) && <span className="tab-count">
-          {dueCount}<span className="sr-only"> aranacak müşteri</span>
-        </span>}
-        {to === '/gorevler' && Boolean(taskCount) && <span className="tab-count">
+function BottomNav({ taskCount }: { taskCount?: number | null }) {
+  const { pathname } = useLocation()
+  const menuActive = !tabs.slice(0, 4).some(({ to }) => to === '/' ? pathname === '/' : pathname.startsWith(to))
+    && !pathname.startsWith('/gosterim/') && !pathname.startsWith('/gorevler')
+  return <nav className="tabbar" aria-label="Ana menü"><div>
+    {tabs.map(({ to, label, icon }) => <NavLink key={to} to={to} end={to === '/'}
+      className={({ isActive }) => isActive || (to === '/menu' && menuActive)
+        || (to === '/gosterim/yeni' && pathname.startsWith('/gosterim/'))
+        || (to === '/' && pathname.startsWith('/gorevler')) ? 'active' : undefined}>
+      <span className="tab-icon"><Icon path={icon} />
+        {to === '/' && Boolean(taskCount) && <span className="tab-count">
           {taskCount}<span className="sr-only"> bugün veya geciken açık görev</span>
         </span>}
       </span>{label}
-    </NavLink>
+    </NavLink>)}
+  </div></nav>
+}
 
-  return <nav className="tabbar" aria-label="Ana menü" onKeyDown={event => {
-    if (event.key === 'Escape' && open) {
-      setOpen(false)
-      event.currentTarget.querySelector<HTMLButtonElement>('.tabbar-more-button')?.focus()
-    }
-  }}>
-    <div>
-      {primary.map(tab => link(tab))}
-      {desktop.map(tab => link(tab, 'tabbar-desktop-link'))}
-      <div className="tabbar-more">
-        <button className={'tabbar-more-button' + activeClass} type="button" aria-expanded={open}
-          aria-controls="tabbar-overflow" onClick={() => setOpen(!open)}>
-          <TabIcon path="M4 12h.01 M12 12h.01 M20 12h.01" />Diğer
-        </button>
-        <div id="tabbar-overflow" className="tabbar-overflow" hidden={!open}>{extra.map(tab => link(tab, desktop.includes(tab) ? 'tabbar-mobile-only' : undefined))}</div>
-      </div>
-    </div>
-  </nav>
+function BrokerMenu() {
+  const { data, error } = useQuery(api.recentSystemErrorCount)
+  return <MenuGroup title="Broker" items={[
+    ['/pano', 'Pano'], ['/satislar', 'Satışlar ve komisyon'],
+    ['/sistem-hatalari', 'Sistem hataları', error ?? (data === undefined ? 'Özet yükleniyor…' : `Son 7 gün · ${data} hata`)],
+  ]} />
+}
+
+function MenuGroup({ title, items, children }: {
+  title: string; items: [string, string, string?][]; children?: React.ReactNode
+}) {
+  return <section><h2>{title}</h2><div className="menu-group">
+    {items.map(([path, label, detail]) => <Link className="menu-row" to={path} key={path}>
+      <span>{label}{detail && <small className="muted">{detail}</small>}</span><Icon path="m9 6 6 6-6 6" />
+    </Link>)}
+    {children}
+  </div></section>
+}
+
+function Menu({ profile }: { profile: Profile }) {
+  const save = useSave()
+  return <>
+    <div className="page-heading"><div>
+      <p className="muted">{profile.ad_soyad} · {profile.rol === 'broker' ? 'Broker' : 'Danışman'}</p>
+      <h1>Menü</h1>
+    </div></div>
+    <MenuGroup title="Ofis" items={[[ '/portfoyler', 'Portföyler'], ['/takvim', 'Takvim'],
+      ['/muteahhitler', 'Müteahhitler'], ['/ilanlar', 'İlanlar']]} />
+    {profile.rol === 'broker' && <BrokerMenu />}
+    <MenuGroup title="Hesap" items={[[ '/ayarlar', 'Ayarlar']]}>
+      <button className="menu-row" disabled={save.busy} onClick={() => void save.run(api.signOut)}>
+        Çıkış yap<Icon path="m9 6 6 6-6 6" />
+      </button>
+    </MenuGroup>
+    {save.error && <Notice error>{save.error}</Notice>}
+  </>
+}
+
+function LegacyLand() {
+  const { pathname, search } = useLocation()
+  const params = new URLSearchParams(search)
+  const oldPath = pathname.replace(/^\/kat-karsiligi\/?/, '')
+  const kind = params.get('sekme') === 'muteahhitler' ? 'muteahhitler' : 'arsalar'
+  if (oldPath) return <Navigate replace to={'/' + oldPath + search} />
+  const scope = params.get('kapsam') === 'ofis' ? '?kapsam=ofis' : kind === 'arsalar' ? '?kapsam=benim' : ''
+  return <Navigate replace to={'/' + kind + scope} />
 }
 
 function Brand() {
@@ -222,7 +241,7 @@ function Settings({ profile, nameChanged }: { profile: Profile; nameChanged: (na
   }
 
   return <>
-    <div className="page-heading"><h1>Ayarlar</h1></div>
+    <div className="page-heading"><div><p className="muted">{profile.ad_soyad}</p><h1>Ayarlar</h1></div></div>
     <div className="form">
       <form className="panel form" onSubmit={submitName}>
         <h2>Profilim</h2>
@@ -240,15 +259,16 @@ function Settings({ profile, nameChanged }: { profile: Profile; nameChanged: (na
         </fieldset>
         {passwordSave.error && <Notice error>{passwordSave.error}</Notice>}
         {passwordSaved && <Notice>Şifreniz değiştirildi.</Notice>}
-        <button className="primary" disabled={passwordSave.busy}>Şifreyi kaydet</button>
+        <button className="secondary" disabled={passwordSave.busy}>Şifreyi kaydet</button>
       </form>
       {profile.rol === 'broker' && <>
         <OfficeUsers profile={profile} />
         <ExcelExport />
         <WhatsAppSettings />
-        <SystemErrors />
+
         <Link className="secondary justify-self-start" to="/ayarlar/sahibinden">Sahibinden'den İçe Aktar</Link>
       </>}
+      {profile.rol !== 'broker' && <Link className="secondary" to="/satislar">Satışlar ve komisyon</Link>}
       <p className="muted">Uygulama sürümü {appVersion}</p>
     </div>
   </>
@@ -289,24 +309,12 @@ function Account({ session, recovery, completed }: {
 
 function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (name: string) => void }) {
   const location = useLocation()
-  const save = useSave()
   const broker = profile.rol === 'broker'
   const [today, setToday] = useState(day)
   const [countRevision, setCountRevision] = useState(0)
   const refreshCount = useCallback(() => setCountRevision(value => value + 1), [])
-  const pathname = location.pathname
-  const advisor = broker ? undefined : profile.id
-  const countKey = `${pathname}:${countRevision}`
-  const [count, setCount] = useState<number | null>(null)
-  useEffect(() => {
-    let current = true
-    api.dueCustomerCount(today, advisor).then(
-      value => { if (current) setCount(value) },
-      () => { if (current) setCount(null) },
-    )
-    return () => { current = false }
-  }, [today, advisor, countKey])
-
+  const countKey = `${location.pathname}:${countRevision}`
+  useEffect(() => { window.scrollTo(0, 0) }, [location.pathname])
   const [taskCounts, setTaskCounts] = useState<{ vadesi_gelen: number; yarin: number } | null>(null)
   useEffect(() => {
     let current = true
@@ -332,19 +340,12 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
   }, [refreshCount])
 
   return <>
-    <header className="topbar"><div className="topbar-content">
-      <Link to="/" aria-label="Kolay Tapu Takip, Bugün"><Brand /></Link>
-      <div className="account"><span>{profile.ad_soyad} · {profile.rol === 'broker' ? 'Broker' : 'Danışman'}</span>
-        <Link className="logout inline-flex items-center" to="/ayarlar">Ayarlar</Link>
-        <button className="logout" onClick={() => void save.run(api.signOut)} disabled={save.busy}>Çıkış yap</button>
-      </div>
-    </div></header>
-    <main className={['/takvim', '/pano'].includes(location.pathname) ? 'content calendar-content' : 'content'}>
-      {save.error && <Notice error>{save.error}</Notice>}
+    <main className="content">
       <Routes>
         <Route index element={<>
           {location.state?.passwordSetupCompleted && <Notice>iPhone'da Safari &gt; Paylaş &gt; Ana Ekrana Ekle ile uygulamayı kur</Notice>}
-          <Today profile={profile} today={today} tomorrowCount={taskCounts?.yarin ?? null} refreshCount={refreshCount} />
+          <TasksPage profile={profile} today={today} startTomorrow={false} refreshCount={refreshCount} />
+          <DailyActivity profile={profile} today={today} refreshCount={refreshCount} />
         </>} />
         <Route path="portfoyler" element={<Properties />} />
         <Route path="portfoyler/yeni" element={<PropertyPage profile={profile} />} />
@@ -360,24 +361,29 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="satislar/:id/duzenle" element={<SalePage profile={profile} edit />} />
         {broker && <Route path="pano" element={<Dashboard />} />}
         <Route path="gorevler" element={<TasksPage key={location.search} startTomorrow={new URLSearchParams(location.search).get('gun') === 'yarin'} profile={profile} today={today} refreshCount={refreshCount} />} />
+        <Route path="gorevler/:id/duzenle" element={<TaskEditPage profile={profile} today={today} refreshCount={refreshCount} />} />
         <Route path="takvim" element={<CalendarPage advisorId={profile.id} />} />
         <Route path="gosterim/yeni" element={<ShowingPage profile={profile} />} />
         <Route path="gosterim/:id/kaydedildi" element={<ShowingSaved profile={profile} />} />
         <Route path="gosterim/:id" element={<ShowingPage profile={profile} />} />
-        <Route path="kat-karsiligi" element={<LandDeals profile={profile} />} />
+        <Route path="menu" element={<Menu profile={profile} />} />
+        {broker && <Route path="sistem-hatalari" element={<SystemErrors />} />}
+        <Route path="kat-karsiligi/*" element={<LegacyLand />} />
         {(['arsalar', 'muteahhitler'] as const).flatMap(kind => [
-          <Route key={kind + '-new'} path={`kat-karsiligi/${kind}/yeni`} element={<LandDealPage key={kind} kind={kind} profile={profile} />} />,
-          <Route key={kind} path={`kat-karsiligi/${kind}/:id`} element={<LandDealPage kind={kind} profile={profile} />} />,
-          <Route key={kind + '-edit'} path={`kat-karsiligi/${kind}/:id/duzenle`} element={<LandDealPage kind={kind} profile={profile} edit />} />,
+          <Route key={kind + '-list'} path={kind} element={<LandDeals key={kind} kind={kind} profile={profile} />} />,
+          <Route key={kind + '-new'} path={`${kind}/yeni`} element={<LandDealPage key={kind} kind={kind} profile={profile} />} />,
+          <Route key={kind} path={`${kind}/:id`} element={<LandDealPage kind={kind} profile={profile} />} />,
+          <Route key={kind + '-edit'} path={`${kind}/:id/duzenle`} element={<LandDealPage kind={kind} profile={profile} edit />} />,
         ])}
         <Route path="ilanlar" element={<SahibindenListings />} />
         <Route path="ilanlar/:id" element={<SahibindenListingPage broker={broker} />} />
-        <Route path="ayarlar" element={<Settings profile={profile} nameChanged={nameChanged} />} />
+        <Route path="ayarlar" element={broker && location.hash === '#sistem-hatalari'
+          ? <Navigate replace to="/sistem-hatalari" /> : <Settings profile={profile} nameChanged={nameChanged} />} />
         {broker && <Route path="ayarlar/sahibinden" element={<SahibindenImportPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </main>
-    <BottomNav key={location.pathname} broker={broker} dueCount={count} taskCount={taskCounts?.vadesi_gelen ?? null} />
+    <BottomNav taskCount={taskCounts?.vadesi_gelen} />
   </>
 }
 

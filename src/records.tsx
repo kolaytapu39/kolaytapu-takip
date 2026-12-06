@@ -8,7 +8,7 @@ import {
 } from './lib/format'
 import { Details, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, Select, ShowingRow, useQuery, useSave } from './components'
 import { PropertyAdvisorBadge, PropertyCardContent, PropertyCover, PropertyPrice, propertyAdvisor } from './property-card'
-import { MatchingCustomers, OfficeCustomers } from './office-customers'
+import { MatchingCustomers, OfficeCustomers, RecentCustomers } from './office-customers'
 import type { Customer, Filters, Profile, Property, PropertyOwner } from './types'
 
 function useFilters() {
@@ -28,7 +28,7 @@ export function Properties() {
     ? row => propertyAdvisor(row, filterAdvisors) === filters.advisor
     : undefined), [filters, filterAdvisors])
   return <>
-    <Heading title="Portföyler"><Link className="primary" to="/portfoyler/yeni">Portföy ekle</Link></Heading>
+    <Heading title="Portföyler"><Link className="primary" to="/portfoyler/yeni">+ Portföy ekle</Link></Heading>
     <div className="panel filters">
       <Search label="No, başlık veya mahalle ara" value={filters.search ?? ''} setValue={change('search')} />
       <Select label="Kategori" options={{ '': 'Tümü', ...categories }} onChange={select('category')} />
@@ -50,16 +50,16 @@ export function Properties() {
 
 export function Customers({ profile }: { profile: Profile }) {
   const [params] = useSearchParams()
-  const office = params.get('sekme') === 'ofis'
+  const scope = params.get('sekme') ?? 'son'
+  const scopes = { son: 'Son gösterilen', benim: 'Benim', ofis: 'Ofis' }
   return <>
-    <Heading title="Müşteriler"><Link className="primary" to="/musteriler/yeni">Müşteri ekle</Link></Heading>
+    <Heading title="Müşteriler"><Link className="secondary" to="/musteriler/yeni">+ Yeni</Link></Heading>
     <nav className="customer-tabs" aria-label="Müşteri listeleri">
-      <Link className={office ? 'secondary' : 'primary'} aria-current={office ? undefined : 'page'}
-        to="/musteriler">Müşterilerim</Link>
-      <Link className={office ? 'primary' : 'secondary'} aria-current={office ? 'page' : undefined}
-        to="/musteriler?sekme=ofis">Ofis Müşterileri</Link>
+      {Object.entries(scopes).map(([key, label]) => <Link key={key} aria-current={scope === key ? 'page' : undefined}
+        to={key === 'son' ? '/musteriler' : '/musteriler?sekme=' + key}>{label}</Link>)}
     </nav>
-    {office ? <OfficeCustomers broker={profile.rol === 'broker'} /> : <MyCustomers advisor={profile.id} />}
+    {scope === 'ofis' ? <OfficeCustomers broker={profile.rol === 'broker'} />
+      : scope === 'benim' ? <MyCustomers advisor={profile.id} /> : <RecentCustomers />}
   </>
 }
 
@@ -192,7 +192,7 @@ function CustomerRecord({ id, edit, profile }: { id: string; edit: boolean; prof
     <Heading title={row.ad_soyad}><Link className="secondary" to={'/musteriler/' + id + '/duzenle'}>Düzenle</Link></Heading>
     <section className="panel">
       <div className="actions">
-        <a className="primary" href={'tel:' + phoneLinkNumber(row.telefon)}>Ara</a>
+        <a className="secondary" href={'tel:' + phoneLinkNumber(row.telefon)}>Ara</a>
         <WhatsAppButton contact={row} advisorName={profile.ad_soyad} />
       </div>
       <Details entries={[

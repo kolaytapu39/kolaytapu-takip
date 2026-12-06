@@ -37,7 +37,7 @@ export function ExcelExport() {
     <div className="fields">{kinds.map(kind => <button className="secondary" key={kind} type="button" onClick={() => download(kind)} disabled={save.busy}>
       {exportNames[kind][0]} · CSV indir
     </button>)}</div>
-    <button className="primary" type="button" onClick={() => download()} disabled={save.busy}>Hepsini indir (.xlsx)</button>
+    <button className="secondary" type="button" onClick={() => download()} disabled={save.busy}>Hepsini indir (.xlsx)</button>
     {save.busy && <Notice>Dosya hazırlanıyor…</Notice>}
     {save.error && <Notice error>{save.error}</Notice>}
     {ready && <Notice>{ready} hazırlandı.</Notice>}

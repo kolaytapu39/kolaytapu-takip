@@ -5,8 +5,10 @@ import type { Showing } from './types'
 
 export const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Beklenmeyen bir hata oluştu.'
 
-export function Heading({ title, children }: { title: string; children?: ReactNode }) {
-  return <div className="page-heading"><h1>{title}</h1>{children}</div>
+export function Heading({ title, context, children }: { title: string; context?: string; children?: ReactNode }) {
+  return <div className="page-heading">
+    <div>{context && <p className="muted">{context}</p>}<h1>{title}</h1></div>{children}
+  </div>
 }
 
 export function Notice({ children, error = false }: { children: ReactNode; error?: boolean }) {
@@ -137,9 +139,9 @@ export function formValues(event: FormEvent<HTMLFormElement>) {
   }
 }
 
-export function ChoiceGroup({ legend, items, selected, choose }: { legend: string; items: Record<string, string>; selected: string; choose: (value: string) => void }) {
+export function ChoiceGroup({ legend, items, selected, choose, segment = false }: { legend: string; items: Record<string, string>; selected: string; choose: (value: string) => void; segment?: boolean }) {
   const name = useId()
-  return <fieldset><legend>{legend}</legend><div className="chips">{Object.entries(items).map(([value, label]) =>
+  return <fieldset><legend>{legend}</legend><div className={segment ? 'segment' : 'chips'}>{Object.entries(items).map(([value, label]) =>
     <label className="chip" key={value}>
       <input type="radio" name={name} value={value} checked={selected === value} onChange={() => choose(value)} />
       <span>{label}</span>

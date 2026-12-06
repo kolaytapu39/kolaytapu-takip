@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Field, Notice, PagedList, Search, Select, ShowingRow, useQuery } from './components'
-import { officeCustomers, officeShowings, pageSize } from './lib/api'
-import { categories, customerOperations, customerStatuses, interests, money, searchable } from './lib/format'
+import { officeCustomers, officeShowings, pageSize, recentlyShownCustomers } from './lib/api'
+import { categories, day, daysBetween, istanbulDay, listingTitle, phoneLinkNumber, whatsappNumber, customerOperations, customerStatuses, interests, money, searchable } from './lib/format'
+import { Icon } from './icon'
 import type { OfficeCustomer, Property } from './types'
 
 function budgetLabel({ butce_min: min, butce_max: max }: OfficeCustomer) {
@@ -125,4 +126,44 @@ export function MatchingCustomers({ property, broker }: { property: Property; br
       : data ? <OfficeCustomerList rows={data} broker={broker} empty="Bu portföye uygun müşteri bulunamadı." />
       : <Notice error={Boolean(error)}>{error ?? 'Uygun müşteriler yükleniyor…'}</Notice>}
   </section>
+}
+
+export function RecentCustomers() {
+  const today = day()
+  const { data, error } = useQuery(useCallback(() => recentlyShownCustomers(today), [today]))
+  const [search, setSearch] = useState('')
+  const needle = searchable(search)
+  const load = useCallback(async (offset: number) => {
+    const rows = (data ?? []).filter(({ showing, phone }) =>
+      searchable((showing.musteri?.ad_soyad ?? '') + ' ' + (phone ?? '')).includes(needle))
+    return { items: rows.slice(offset, offset + pageSize), next: offset + pageSize < rows.length ? offset + pageSize : null }
+  }, [data, needle])
+  return <div className="form">
+    <Search label="Müşteri ara" value={search} setValue={setSearch} />
+    {data ? <PagedList key={needle} load={load} empty="Son 14 günde gösterilen müşteri bulunamadı."
+      render={({ showing, customer, phone }) => {
+        const age = daysBetween(istanbulDay(new Date(showing.tarih)), today)
+        return <li className="recent-customer" key={showing.musteri_id}>
+          <Link className="record record-link" to={phone ? '/musteriler/' + showing.musteri_id
+            : '/gosterim/' + showing.id + '?tarih=' + encodeURIComponent(showing.tarih)}>
+            <strong>{showing.musteri?.ad_soyad ?? 'Müşteri'}</strong>
+            <small className="muted">{age} gün önce</small>
+            <span>{showing.portfoy ? listingTitle(showing.portfoy.baslik) + ' · ' + showing.portfoy.portfoy_no : showing.disaridan_adres}</span>
+            <small className="muted">{[
+              customer && budgetLabel(customer), customer?.islem_tipi && customerOperations[customer.islem_tipi],
+              customer?.danisman_adi ?? showing.danisman?.ad_soyad,
+            ].filter(Boolean).join(' · ')}</small>
+          </Link>
+          {phone && <div className="contact-actions">
+            <a className="secondary icon-button" href={'tel:' + phoneLinkNumber(phone)} aria-label="Ara">
+              <Icon path="M7 3H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-3l-5-2-2 2a12 12 0 0 1-7-7l2-2z" />
+            </a>
+            <a className="secondary icon-button contact-whatsapp" href={'https://wa.me/' + whatsappNumber(phone)}
+              aria-label="WhatsApp" target="_blank" rel="noreferrer">
+              <Icon path="M20 11.5a8 8 0 0 1-12 7l-4 1 1-4a8 8 0 1 1 15-4z M9 8c-2 3 2 7 5 7l1-2-2-1-1 1-2-2 1-1-1-2z" />
+            </a>
+          </div>}
+        </li>
+      }} /> : <Notice error={Boolean(error)}>{error ?? 'Son gösterilen müşteriler yükleniyor…'}</Notice>}
+  </div>
 }

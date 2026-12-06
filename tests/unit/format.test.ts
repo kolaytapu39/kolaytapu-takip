@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { day, istanbulDay, istanbulMidnight, localDateTime, monthRange, phoneLinkNumber, phoneMask,
-  requiredPhone, shiftDay, weekRange, whatsappNumber } from '../../src/lib/format'
+  requiredPhone, shiftDay, weekRange, whatsappNumber, quickTaskTime } from '../../src/lib/format'
 
 describe('Türkiye tarih sınırları', () => {
   it('İstanbul gece yarısını UTC’ye çevirir', () => {
@@ -56,5 +56,19 @@ describe('telefon', () => {
 
   it.each(['', '+', '+012345678', '+1234567', '+1234567890123456', '55512345678'])('geçersiz numarayı reddeder: %s', value => {
     expect(() => requiredPhone(phoneMask(value))).toThrow('Telefonu')
+  })
+})
+
+describe('hızlı görev saati', () => {
+  it('metindeki ilk geçerli 24 saatlik HH:MM değerini alır', () => {
+    expect(quickTaskTime('örn. 14:00 tapu randevusu')).toBe('14:00')
+    expect(quickTaskTime('09:30 veya 13:40')).toBe('09:30')
+    expect(quickTaskTime('24:00 değil, 00:00')).toBe('00:00')
+  })
+
+  it('saat içermeyen metinleri ve geçersiz kısmi saatleri boş bırakır', () => {
+    for (const text of ['Tapu randevusu', '24:00', '14:60', '114:00', '14:00:30', '4:00']) {
+      expect(quickTaskTime(text)).toBeNull()
+    }
   })
 })

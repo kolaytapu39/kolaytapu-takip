@@ -39,6 +39,7 @@ jobs:
             echo "VITE_SUPABASE_URL=$API_URL"
             echo "VITE_SUPABASE_ANON_KEY=$ANON_KEY"
           } >> "$GITHUB_ENV"
+      - run: supabase test db
       - run: npm run test:rls
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e

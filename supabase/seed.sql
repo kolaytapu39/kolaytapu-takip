@@ -40,6 +40,11 @@ select timestamptz '2020-01-01 09:00:00+00' + i * interval '1 second',
   '00000000-0000-4000-8000-000000000003', 3, 'dusunuyor'
 from generate_series(1, 2001) i;
 
+-- Başka bir danışmanın son gösterilen listesinde telefonun gizli kaldığını doğrular.
+insert into public.gosterimler (tarih, portfoy_id, musteri_id, danisman_id, ilgi, sonuc)
+values (now() - interval '1 day', '00000000-0000-4000-8000-000000000021',
+  '00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000002', 3, 'dusunuyor');
+
 insert into public.kk_arsalar (id, mahalle, sahip_ad, sahip_tel, danisman_id)
 values ('00000000-0000-4000-8000-000000000031', 'Test Mahallesi', 'Arsa Sahibi', '+33612345678',
         '00000000-0000-4000-8000-000000000003');

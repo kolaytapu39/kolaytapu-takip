@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Field, formValues, Heading, Notice, PagedList, Select, useQuery, useSave } from './components'
 import * as api from './lib/api'
-import { daysBetween, displayDate, displayWeekdayDate, listingTitle, monthRange, shiftDay } from './lib/format'
+import { daysBetween, displayDate, displayWeekdayDate, listingTitle, monthRange, quickTaskTime, shiftDay } from './lib/format'
+import { Icon } from './icon'
 import { googleTaskUrl, openTaskCalendar } from './lib/task-calendar'
 import type { Profile, Task } from './types'
 
-const tomorrowPath = '/gorevler?gun=yarin'
 const weekdays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
+const taskDate = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', timeZone: 'Europe/Istanbul' })
+const taskWeekday = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', timeZone: 'Europe/Istanbul' })
 const monthLabel = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' })
 const reminderOptions = [
   ['none', 'Yok'], ['0', 'Tam zamanında'], ['5', '5 dk önce'], ['15', '15 dk önce'],
@@ -37,9 +39,9 @@ function TaskMonth({ month, selected, today, advisor, choose, changeMonth }: {
   const blanks = daysBetween(monday(start), start)
   return <section className="panel task-month" aria-label="Görev takvimi">
     <div className="task-month-header">
-      <button type="button" className="secondary" aria-label="Önceki ay" onClick={() => changeMonth(-1)}>‹</button>
+      <button type="button" className="secondary" aria-label="Önceki ay" onClick={() => changeMonth(-1)}><Icon path="m15 6-6 6 6 6" /></button>
       <h2>{monthLabel.format(new Date(start + 'T12:00:00Z'))}</h2>
-      <button type="button" className="secondary" aria-label="Sonraki ay" onClick={() => changeMonth(1)}>›</button>
+      <button type="button" className="secondary" aria-label="Sonraki ay" onClick={() => changeMonth(1)}><Icon path="m9 6 6 6-6 6" /></button>
       <button type="button" className="secondary" onClick={() => choose(today)}>Bugün</button>
     </div>
     <div className="task-month-grid">
@@ -51,7 +53,7 @@ function TaskMonth({ month, selected, today, advisor, choose, changeMonth }: {
         return <button type="button" key={date} aria-current={date === today ? 'date' : undefined}
           aria-pressed={date === selected} onClick={() => choose(date)}
           aria-label={displayDate(date) + (count ? ', ' + count.total + ' görev' + (count.overdue ? ', geciken görev var' : '') : '')}>
-          {index + 1}{count && <small className={count.overdue ? 'task-overdue' : ''} aria-hidden="true">● {count.total}</small>}
+          {index + 1}{count && <small className={count.overdue ? 'task-overdue' : ''} aria-hidden="true">{count.total} görev</small>}
         </button>
       })}
     </div>
@@ -100,8 +102,7 @@ function TaskEditor({ task, date, advisor, profile, people, close, changed }: {
       close()
     })
   }
-  return <TaskDialog title={task ? 'Görevi düzenle' : 'Görev ekle'} close={close} busy={save.busy}>
-    <form className="form" onSubmit={submit}>
+  const form = <form className="form" onSubmit={submit}>
       <fieldset className="form" disabled={save.busy}>
         <Field label="Başlık" name="baslik" required maxLength={200} defaultValue={task?.baslik} />
         <div className="fields">
@@ -134,7 +135,7 @@ function TaskEditor({ task, date, advisor, profile, people, close, changed }: {
         <button className="primary" disabled={save.busy || (!data && !error)}>Kaydet</button>
       </div>
     </form>
-  </TaskDialog>
+  return task ? form : <TaskDialog title="Görev ekle" close={close} busy={save.busy}>{form}</TaskDialog>
 }
 
 function TaskDelete({ task, close, changed }: { task: Task; close: () => void; changed: () => void }) {
@@ -153,9 +154,8 @@ function TaskDelete({ task, close, changed }: { task: Task; close: () => void; c
   </TaskDialog>
 }
 
-function TaskRow({ task, today, changed, showAdvisor = false, showDate = false, actions }: {
+function TaskRow({ task, today, changed, showAdvisor = false, showDate = false }: {
   task: Task; today: string; changed: () => void; showAdvisor?: boolean; showDate?: boolean
-  actions?: { edit: () => void; remove: () => void }
 }) {
   const save = useSave()
   const overdue = task.tarih < today && !task.tamamlandi
@@ -168,34 +168,24 @@ function TaskRow({ task, today, changed, showAdvisor = false, showDate = false, 
         <input type="checkbox" checked={task.tamamlandi} disabled={save.busy}
           onChange={event => update({ tamamlandi: event.target.checked })} aria-label={task.baslik + (task.tamamlandi ? ' görevini yeniden aç' : ' görevini tamamla')} />
       </label>
-      <div className="task-row-info">
-        <strong className={task.tamamlandi ? 'line-through' : ''}>{task.baslik}</strong>
-        <p className="muted">
-          {showDate && <span className={overdue ? 'task-overdue' : ''}>{displayDate(task.tarih)} · </span>}
-          {task.saat?.slice(0, 5) ?? 'Gün içinde'}
-          {task.oncelik === 'yuksek' && <span className="task-overdue"> · ● Yüksek öncelik</span>}
-          {showAdvisor && task.danisman && ' · ' + task.danisman.ad_soyad}
-        </p>
-        {task.gorev_atayan_adi && <p className="muted">{task.gorev_atayan_adi} atadı</p>}
-        <div className="task-links">
-          {task.musteri && <Link to={'/musteriler/' + task.musteri_id}>{task.musteri.ad_soyad}</Link>}
-          {task.portfoy && <Link to={'/portfoyler/' + task.portfoy_id}>{listingTitle(task.portfoy.baslik)}</Link>}
-        </div>
-      </div>
+      <Link className="task-row-info" to={'/gorevler/' + task.id + '/duzenle'}>
+        <span>
+          <strong className={task.tamamlandi ? 'task-completed' : ''}>{task.baslik}</strong>
+          <small className="muted">{[
+            showDate && displayDate(task.tarih), task.musteri?.ad_soyad,
+            task.portfoy && listingTitle(task.portfoy.baslik), task.oncelik === 'yuksek' && 'Yüksek öncelik',
+            showAdvisor && task.danisman?.ad_soyad, task.gorev_atayan_adi && task.gorev_atayan_adi + ' atadı',
+          ].filter(Boolean).join(' · ')}</small>
+        </span>
+        <span className={overdue ? 'task-overdue' : 'muted'}>{task.saat?.slice(0, 5) ?? 'Gün içinde'}</span>
+      </Link>
     </div>
-    {actions && <div className="task-actions">
-      {!task.tamamlandi && task.tarih !== shiftDay(today, 1) && <button className="secondary" disabled={save.busy} onClick={() => update({ tarih: shiftDay(today, 1) })}>Yarına ertele</button>}
-      <button className="secondary" disabled={save.busy} onClick={actions.edit}>Düzenle</button>
-      <button className="secondary" disabled={save.busy} onClick={actions.remove}>Sil</button>
-      <button className="secondary" onClick={() => openTaskCalendar(task)}>iPhone takvimime ekle</button>
-      <a className="secondary inline-flex items-center" href={googleTaskUrl(task)} target="_blank" rel="noreferrer">Google Takvim</a>
-    </div>}
     {save.error && <Notice error>{save.error}</Notice>}
   </li>
 }
 
-function TodayAndTomorrow({ today, tomorrow, advisor, render, addTomorrow, retry }: {
-  today: string; tomorrow: string; advisor?: string; render: (task: Task) => ReactNode; addTomorrow: () => void; retry: () => void
+function TodayAndTomorrow({ today, tomorrow, advisor, render, addTomorrow, retry, count }: {
+  today: string; tomorrow: string; advisor?: string; render: (task: Task) => ReactNode; addTomorrow: () => void; retry: () => void; count?: number
 }) {
   const headingId = useId()
   const { data, error } = useQuery(useCallback(() => api.tasksTodayAndTomorrow(today, advisor), [today, advisor]))
@@ -208,13 +198,13 @@ function TodayAndTomorrow({ today, tomorrow, advisor, render, addTomorrow, retry
 
   return <>
     <section className="panel">
-      <h2>{displayDate(today)}</h2>
+      <h2>Bugün{count !== undefined && ' · ' + count}</h2>
       {data ? <PagedList load={loadToday} empty="Bu görünümde görev yok." render={render} />
         : <Notice error={Boolean(error)}>{error ?? 'Yükleniyor…'}</Notice>}
       {error && <button type="button" className="secondary" onClick={retry}>Tekrar dene</button>}
     </section>
     <section className="panel" aria-labelledby={headingId}>
-      <h2 id={headingId}>Yaklaşan görevler · Yarın ({displayWeekdayDate(tomorrow)})</h2>
+      <h2 id={headingId}>Yarın · {taskWeekday.format(new Date(tomorrow + 'T12:00:00Z'))}</h2>
       {data ? <PagedList load={loadTomorrow} empty="Yarın için görev yok" render={render} />
         : <Notice error={Boolean(error)}>{error ?? 'Yükleniyor…'}</Notice>}
       {data?.tomorrow.items.length === 0 &&
@@ -227,21 +217,26 @@ export function TasksPage({ profile, today, startTomorrow, refreshCount }: {
   profile: Profile; today: string; startTomorrow: boolean; refreshCount: () => void
 }) {
   const tomorrow = shiftDay(today, 1)
+  const todayDate = new Date(today + 'T12:00:00Z')
   const initialDate = startTomorrow ? tomorrow : today
   const [selected, setSelected] = useState(initialDate)
   const [month, setMonth] = useState(initialDate)
+  const [calendar, setCalendar] = useState(false)
   const [advisor, setAdvisor] = useState(profile.id)
   const [filter, setFilter] = useState<Filter>('day')
   const [revision, setRevision] = useState(0)
   const [quick, setQuick] = useState('')
-  const [editor, setEditor] = useState<{ date: string; task?: Task } | null>(null)
-  const [deleting, setDeleting] = useState<Task | null>(null)
+  const [editor, setEditor] = useState<string | null>(null)
   const quickSave = useSave()
   const broker = profile.rol === 'broker'
   const people = useQuery(useCallback(() => broker ? api.officeProfiles() : Promise.resolve([]), [broker]))
   const scope = advisor || undefined
   const showingToday = filter === 'day' && selected === today
   const weekStart = monday(today)
+  const sectionCounts = useQuery(useCallback(() => {
+    if (!showingToday) return Promise.resolve(undefined)
+    return api.taskSectionCounts(today, scope).then(counts => ({ ...counts, revision }))
+  }, [showingToday, today, scope, revision]))
   const start = filter === 'week' ? weekStart : filter === 'day' ? selected : undefined
   const end = filter === 'week' ? shiftDay(weekStart, 7) : filter === 'day' ? shiftDay(selected, 1) : undefined
   const completed = filter === 'completed' ? true : undefined
@@ -254,67 +249,151 @@ export function TasksPage({ profile, today, startTomorrow, refreshCount }: {
     const title = quick.trim()
     if (!title) return
     void quickSave.run(async () => {
-      await api.saveTask({ baslik: title, tarih: selected, hatirlatma_aktif: false, ...(broker ? { danisman_id: advisor || profile.id } : {}) })
+      await api.saveTask({ baslik: title, tarih: selected, saat: quickTaskTime(title), hatirlatma_aktif: false, ...(broker ? { danisman_id: advisor || profile.id } : {}) })
       setQuick('')
       choose(selected)
       changed()
     })
   }
   function render(task: Task, showDate = false) {
-    return <TaskRow key={task.id} task={task} today={today} changed={changed} showAdvisor={!advisor} showDate={showDate}
-      actions={{ edit: () => setEditor({ date: task.tarih, task }), remove: () => setDeleting(task) }} />
+    return <TaskRow key={task.id} task={task} today={today} changed={changed} showAdvisor={!advisor} showDate={showDate} />
   }
   return <div className="form">
-    <Heading title="Görevler"><button className="primary" onClick={() => setEditor({ date: selected })}>+ Görev</button></Heading>
+    <div className="page-heading">
+      <div><p className="muted">{taskDate.format(todayDate)}, {taskWeekday.format(todayDate)}</p><h1>Görevler</h1></div>
+      <button type="button" className="secondary icon-button" aria-label={calendar ? 'Aylık görev takvimini kapat' : 'Aylık görev takvimini aç'}
+        aria-expanded={calendar} onClick={() => setCalendar(!calendar)}><Icon path="M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4" /></button>
+    </div>
     {broker && (people.data ? <Select label="Danışman" value={advisor} onChange={event => setAdvisor(event.target.value)} options={{
       [profile.id]: 'Benim', '': 'Tümü', ...Object.fromEntries(people.data.filter(person => person.id !== profile.id)
         .map(person => [person.id, person.ad_soyad])),
     }} /> : <Notice error={Boolean(people.error)}>{people.error ?? 'Danışmanlar yükleniyor…'}</Notice>)}
-    <TaskMonth key={month.slice(0, 7) + ':' + advisor + ':' + revision} month={month} selected={selected} today={today}
-      advisor={scope} choose={choose} changeMonth={offset => setMonth(monthRange(month, offset).start)} />
-    <div className="task-actions" role="group" aria-label="Görev filtreleri">
+    <TaskWeek revision={revision} start={monday(selected)} today={today}
+      advisor={scope} selected={selected} choose={choose} />
+    {calendar && <TaskMonth key={month.slice(0, 7) + ':' + advisor + ':' + revision} month={month} selected={selected} today={today}
+      advisor={scope} choose={date => { choose(date); setCalendar(false) }} changeMonth={offset => setMonth(monthRange(month, offset).start)} />}
+    <div className="customer-tabs" role="group" aria-label="Görev filtreleri">
       {(Object.keys(filters) as Filter[]).map(value => <button key={value} type="button"
-        className={value === filter ? 'primary' : 'secondary'} aria-pressed={value === filter}
+        aria-pressed={value === filter}
         onClick={() => { if (value === 'week') setMonth(today); setFilter(value) }}>{filters[value]}</button>)}
     </div>
     <form className="task-quick" onSubmit={quickAdd}>
-      <input aria-label={'Görev yaz, Enter · ' + displayDate(selected)} placeholder="Görev yaz, Enter"
+      <Icon path="M12 5v14 M5 12h14" />
+      <input aria-label={'Görev yaz · ' + displayDate(selected)} placeholder="Görev yaz… örn. 14:00 tapu randevusu"
         maxLength={200} value={quick} onChange={event => setQuick(event.target.value)} disabled={quickSave.busy} required />
-      <button className="secondary" disabled={quickSave.busy}>Ekle</button>
+      <button className={editor ? 'secondary' : 'primary'} disabled={quickSave.busy}>Ekle</button>
     </form>
+    <button type="button" className="secondary justify-self-start" onClick={() => setEditor(selected)}>+ Görev</button>
+    {sectionCounts.error && <Notice error>{sectionCounts.error}</Notice>}
     {quickSave.error && <Notice error>{quickSave.error}</Notice>}
     {showingToday && <section className="panel">
-      <h2>Gecikenler</h2>
+      <h2 className="task-overdue">Geciken{sectionCounts.data && ' · ' + sectionCounts.data.overdue}</h2>
       <PagedList key={advisor + ':' + today + ':' + revision} load={overdue} empty="Geciken görev yok." render={task => render(task, true)} />
     </section>}
     {showingToday ? <TodayAndTomorrow key={[advisor, today, revision].join(':')}
-      today={today} tomorrow={tomorrow} advisor={scope} render={render}
-      addTomorrow={() => setEditor({ date: tomorrow })} retry={() => setRevision(value => value + 1)} /> : <section className="panel">
+      today={today} tomorrow={tomorrow} advisor={scope} render={render} count={sectionCounts.data?.today}
+      addTomorrow={() => setEditor(tomorrow)} retry={() => setRevision(value => value + 1)} /> : <section className="panel">
       <h2>{filter === 'day' ? displayDate(selected) : filters[filter]}</h2>
       <PagedList key={[advisor, start, end, filter, revision].join(':')} load={load} empty="Bu görünümde görev yok."
         render={task => render(task, filter !== 'day')} />
     </section>}
-    {editor && <TaskEditor task={editor.task} date={editor.date} advisor={advisor || profile.id}
+    {editor && <TaskEditor date={editor} advisor={advisor || profile.id}
       people={people.data ?? []} profile={profile} close={() => setEditor(null)}
       changed={(date, targetAdvisor) => {
-        if (!showingToday || editor.date !== tomorrow || date !== tomorrow) choose(date)
+        if (!showingToday || editor !== tomorrow || date !== tomorrow) choose(date)
         if (advisor && targetAdvisor) setAdvisor(targetAdvisor)
         changed()
       }} />}
-    {deleting && <TaskDelete task={deleting} close={() => setDeleting(null)} changed={changed} />}
   </div>
 }
 
-export function TodayTasks({ advisor, today, tomorrowCount, refreshCount }: {
-  advisor: string; today: string; tomorrowCount: number | null; refreshCount: () => void
+function TaskWeek({ start, selected, today, advisor, choose, revision }: {
+  revision: number; start: string; selected: string; today: string; advisor?: string; choose: (date: string) => void
 }) {
-  const [revision, setRevision] = useState(0)
-  const load = useCallback((offset: number) => api.tasks({ advisor, end: shiftDay(today, 1), completed: false }, offset), [advisor, today])
-  return <section className="panel">
-    <div className="page-heading"><h2>Bugünkü görevler</h2><Link className="secondary" to="/gorevler">Tüm görevler</Link></div>
-    <PagedList key={today + ':' + revision} load={load} empty="Bugün için açık veya geciken görev yok."
-      render={task => <TaskRow key={task.id} task={task} today={today} showDate
-        changed={() => { setRevision(value => value + 1); refreshCount() }} />} />
-    {tomorrowCount != null && <Link className="secondary mt-2" to={tomorrowPath}>Yarın: {tomorrowCount} görev</Link>}
-  </section>
+  const touch = useRef<{ x: number; y: number } | null>(null)
+  const focusSelected = useRef(false)
+  const week = useRef<HTMLDivElement>(null)
+  const end = shiftDay(start, 7)
+  const { data, error } = useQuery(useCallback(async () => ({
+    start, advisor, revision, tasks: await api.taskCalendar(start, end, advisor),
+  }), [start, end, advisor, revision]))
+  const tasks = data?.start === start && data.advisor === advisor ? data.tasks : []
+  useEffect(() => {
+    if (!focusSelected.current) return
+    week.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
+    focusSelected.current = false
+  }, [selected])
+  return <>
+    <div ref={week} className="task-week" role="group" aria-label="Görev haftası"
+      onTouchStart={event => {
+        const { clientX: x, clientY: y } = event.touches[0]
+        touch.current = event.touches.length === 1 ? { x, y } : null
+      }}
+      onTouchCancel={() => { touch.current = null }}
+      onTouchEnd={event => {
+        const origin = touch.current
+        touch.current = null
+        if (!origin || event.touches.length) return
+        const { clientX, clientY } = event.changedTouches[0]
+        const delta = clientX - origin.x
+        if (Math.abs(delta) > 45 && Math.abs(delta) > Math.abs(clientY - origin.y) * 1.5) {
+          choose(shiftDay(selected, delta < 0 ? 7 : -7))
+        }
+      }}
+      onKeyDown={event => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+        event.preventDefault()
+        focusSelected.current = true
+        choose(shiftDay(selected, event.key === 'ArrowLeft' ? -7 : 7))
+      }}>
+      {weekdays.map((label, index) => {
+        const date = shiftDay(start, index)
+        const entries = tasks.filter(task => task.tarih === date)
+        const late = date < today && entries.some(task => !task.tamamlandi)
+        return <button type="button" key={index} aria-pressed={date === selected}
+          aria-label={displayWeekdayDate(date) + (entries.length ? `, ${entries.length} görev` : '') + (late ? ', geciken görev var' : '')}
+          onClick={() => choose(date)}>
+          <span>{label}</span><strong>{Number(date.slice(-2))}</strong>
+          <i className={late ? 'late' : entries.length ? 'has-task' : undefined} aria-hidden="true" />
+        </button>
+      })}
+    </div>
+    {error && <Notice error>{error}</Notice>}
+  </>
+}
+
+export function TaskEditPage({ profile, today, refreshCount }: {
+  profile: Profile; today: string; refreshCount: () => void
+}) {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const { data: task, error } = useQuery(useCallback(() => api.getTask(id!), [id]))
+  const broker = profile.rol === 'broker'
+  const people = useQuery(useCallback(() => broker ? api.officeProfiles() : Promise.resolve([]), [broker]))
+  const [deleting, setDeleting] = useState(false)
+  const save = useSave()
+  const done = () => { refreshCount(); navigate('/') }
+  return <>
+    <Link className="back" to="/">← Görevler</Link>
+    <Heading title="Görevi düzenle" />
+    {people.error && <Notice error>{people.error}</Notice>}
+    {!task ? <Notice error={Boolean(error)}>{error ?? 'Görev yükleniyor…'}</Notice> : <section className="panel form">
+      <TaskEditor task={task} date={task.tarih} advisor={task.danisman_id} profile={profile}
+        people={people.data ?? (task.danisman ? [{ ...profile, id: task.danisman_id, ad_soyad: task.danisman.ad_soyad }] : [])}
+        close={() => navigate('/')} changed={refreshCount} />
+      <div className="task-actions">
+        {!task.tamamlandi && task.tarih !== shiftDay(today, 1) && <button className="secondary" disabled={save.busy}
+          onClick={() => void save.run(async () => { await api.updateTask(task.id, { tarih: shiftDay(today, 1) }); done() })}>Yarına ertele</button>}
+        <button className="secondary" onClick={() => openTaskCalendar(task)}>iPhone takvimime ekle</button>
+        <a className="secondary" href={googleTaskUrl(task)} target="_blank" rel="noreferrer">Google Takvim</a>
+        <button className="danger" onClick={() => setDeleting(true)}>Sil</button>
+      </div>
+      <div className="task-links">
+        {task.musteri && <Link to={'/musteriler/' + task.musteri_id}>{task.musteri.ad_soyad}</Link>}
+        {task.portfoy && <Link to={'/portfoyler/' + task.portfoy_id}>{listingTitle(task.portfoy.baslik)}</Link>}
+      </div>
+      {save.error && <Notice error>{save.error}</Notice>}
+      {deleting && <TaskDelete task={task} close={() => setDeleting(false)} changed={done} />}
+    </section>}
+  </>
 }
