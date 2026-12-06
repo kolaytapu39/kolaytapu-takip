@@ -8,6 +8,7 @@ import { Field, formValues, Notice, useQuery, useSave } from './components'
 import { CustomerPage, Customers, Properties, PropertyPage } from './records'
 import { Dashboard } from './dashboard'
 import { ExcelExport, OfficeUsers } from './broker-settings'
+import { OfficeExpenses } from './office-expenses'
 import { Earnings, EarningsMenuCard, PendingSales } from './earnings'
 import { SalePage, Sales } from './sales'
 import { CalendarPage } from './calendar'
@@ -56,7 +57,7 @@ function BrokerMenu() {
   const { data, error } = useQuery(api.recentSystemErrorCount)
   const pending = useQuery(api.pendingSaleCount)
   return <MenuGroup title="Broker" items={[
-    ['/pano', 'Pano'], ['/satislar', 'Satış ve kiralama'],
+    ['/pano', 'Pano'], ['/satislar', 'Satış ve kiralama'], ['/giderler', 'Ofis giderleri'],
     ['/onay-bekleyenler', 'Onay bekleyenler', pending.error, pending.data],
     ['/sistem-hatalari', 'Sistem hataları', error ?? (data === undefined ? 'Özet yükleniyor…' : `Son 7 gün · ${data} hata`)],
   ]} />
@@ -369,6 +370,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="satislar/yeni" element={<SalePage profile={profile} />} />
         <Route path="satislar/:id" element={<SalePage profile={profile} />} />
         <Route path="satislar/:id/duzenle" element={<SalePage profile={profile} edit />} />
+        <Route path="giderler" element={broker ? <OfficeExpenses today={today} /> : <Navigate to="/" replace />} />
         {broker && <Route path="pano" element={<Dashboard />} />}
         <Route path="gorevler" element={<TasksPage key={location.search} startTomorrow={new URLSearchParams(location.search).get('gun') === 'yarin'} profile={profile} today={today} refreshCount={refreshCount} />} />
         <Route path="gorevler/:id/duzenle" element={<TaskEditPage profile={profile} today={today} refreshCount={refreshCount} />} />

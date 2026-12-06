@@ -1,3 +1,4 @@
+import { Uint8ArrayReader, TextWriter, ZipReader } from '@zip.js/zip.js'
 import { createClient } from '@supabase/supabase-js'
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
@@ -111,7 +112,18 @@ test('broker Pano, hata kaydı, temizleme ve Excel indirmeyi kullanır', async (
   await expect(page.getByText(/^Uygulama sürümü [0-9a-f]{7,}$/)).toBeVisible()
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Hepsini indir (.xlsx)' }).click()
-  expect((await download).suggestedFilename()).toMatch(/^KolayTapu_Hepsi_\d{4}-\d{2}-\d{2}\.xlsx$/)
+  const workbook = await download
+  expect(workbook.suggestedFilename()).toMatch(/^KolayTapu_Hepsi_\d{4}-\d{2}-\d{2}\.xlsx$/)
+  const zip = new ZipReader(new Uint8ArrayReader(await readFile((await workbook.path())!)))
+  try {
+    const entry = (await zip.getEntries()).find(file => file.filename === 'xl/workbook.xml')
+    if (!entry || entry.directory) throw new Error('Excel çalışma kitabı bulunamadı.')
+    const xml = await entry.getData(new TextWriter())
+    expect(xml).toContain('name="Giderler"')
+    expect(xml).toContain('name="Düzenli ödemeler"')
+  } finally {
+    await zip.close()
+  }
 })
 
 test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve tamamlar', async ({ page }) => {
@@ -486,7 +498,8 @@ test('gösterim portföy seçicisi danışman, arama ve fiyat tercihlerini uygul
   const unpriced = 'Seçici Fiyatsız Daire'
   const own = 'Seçici Kendi Dairesi'
   const sold = 'Seçici Satılan Daire'
-  const fixture = { kategori: 'konut', islem_tipi: 'satilik', durum: 'aktif', mahalle: 'İstiklal', sorumlu_id: advisorA }
+  const neighborhood = 'İstiklal ' + crypto.randomUUID()
+  const fixture = { kategori: 'konut', islem_tipi: 'satilik', durum: 'aktif', mahalle: neighborhood, sorumlu_id: advisorA }
   const { data, error } = await broker.from('portfoyler').insert([
     { ...fixture, baslik: high, fiyat: 750000 },
     { ...fixture, baslik: low, fiyat: 250000 },
@@ -509,7 +522,7 @@ test('gösterim portföy seçicisi danışman, arama ve fiyat tercihlerini uygul
 
     await picker.getByRole('radio', { name: 'Danışman A', exact: true }).check()
     const search = picker.getByRole('searchbox')
-    await search.fill('istiklal')
+    await search.fill(neighborhood.toLocaleLowerCase('tr-TR'))
     const titles = picker.locator('.showing-property-option strong')
     await picker.getByRole('radio', { name: 'Fiyat ↑ (en düşük)', exact: true }).check()
     await expect(titles).toHaveText([low, high, unpriced])
@@ -525,11 +538,17 @@ test('gösterim portföy seçicisi danışman, arama ve fiyat tercihlerini uygul
     await openPicker()
     await expect(picker.getByRole('radio', { name: 'Danışman A', exact: true })).toBeChecked()
     await expect(picker.getByRole('radio', { name: 'Fiyat ↓ (en yüksek)', exact: true })).toBeChecked()
+    await search.fill(neighborhood)
     await expect(titles).toHaveText([high, low, unpriced])
-    await picker.getByRole('button', { name: new RegExp(high) }).click()
+    const selected = data!.find(row => row.baslik === high)!
+    await picker.getByRole('button', { name: new RegExp(selected.portfoy_no) }).click()
     await expect(picker).toBeHidden()
-    await expect(page.getByText(high, { exact: true })).toBeVisible()
+    const selection = page.locator('section').filter({
+      has: page.getByRole('heading', { name: 'Gösterilen ev', exact: true }),
+    })
+    await expect(selection.getByText(high, { exact: true })).toBeVisible()
+    await expect(selection).toContainText(selected.portfoy_no)
   } finally {
-    if (data) await broker.from('portfoyler').delete().in('id', data.map(row => row.id))
+    if (data) expect((await broker.from('portfoyler').delete().in('id', data.map(row => row.id))).error).toBeNull()
   }
 })

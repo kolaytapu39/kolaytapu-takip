@@ -3,6 +3,7 @@ import {
   categories, customerOperations, customerStatuses, interests, listingTitle, localDateTime, outcomes,
   phoneMask, presentationOutcomes, propertyOperations, propertyStatuses, saleFinancialLabels, saleOperations, saleStatuses, sources,
 } from './format'
+import { expenseCategories } from './office-expenses'
 import type { ExportCell, ExportRecords, ExportSheet } from '../types'
 
 export const exportNames = {
@@ -15,6 +16,8 @@ export const exportNames = {
   contractors: ['Kat karşılığı müteahhitler', 'KatKarsiligi_Muteahhitler'],
   presentations: ['Kat karşılığı sunumlar', 'KatKarsiligi_Sunumlar'],
   tasks: ['Görevler', 'Gorevler'],
+  expenses: ['Giderler', 'Giderler'],
+  recurringExpenses: ['Düzenli ödemeler', 'DuzenliOdemeler'],
 }
 export type ExportKind = keyof typeof exportNames
 
@@ -30,6 +33,18 @@ const phone = (value: string | null) => value ? phoneMask(value) : null
 const dealStatuses: Record<string, string> = { aktif: 'Aktif', pasif: 'Pasif', gorusmede: 'Görüşmede', anlasildi: 'Anlaşıldı' }
 
 const columns: { [K in ExportKind]: Columns<ExportRecords[K][number]> } = {
+  expenses: () => [
+    ['Gider ID', r => r.id], ['Ay', r => date(r.ay)], ['Tarih', r => date(r.tarih)], ['Ad', r => r.ad],
+    ['Kategori', r => expenseCategories[r.kategori]], ['Tutar (TL)', r => r.tutar],
+    ['Tahmini', r => r.tahmini ? 'Evet' : 'Hayır'], ['Ödendi', r => r.odendi ? 'Evet' : 'Hayır'],
+    ['Ödeme tarihi', r => date(r.odeme_tarihi)], ['Düzenli ödeme ID', r => r.kalem_id], ['Notlar', r => r.notlar],
+  ],
+  recurringExpenses: () => [
+    ['Düzenli ödeme ID', r => r.id], ['Ad', r => r.ad], ['Kategori', r => expenseCategories[r.kategori]],
+    ['Tutar (TL)', r => r.tutar], ['Değişken tutar', r => r.degisken_tutar ? 'Evet' : 'Hayır'],
+    ['Ödeme günü', r => r.odeme_gunu], ['Başlangıç ayı', r => date(r.baslangic_ayi)],
+    ['Bitiş ayı', r => date(r.bitis_ayi)], ['Aktif', r => r.aktif ? 'Evet' : 'Hayır'], ['Notlar', r => r.notlar],
+  ],
   tasks: () => [
     ['Görev ID', r => r.id], ['Başlık', r => r.baslik], ['Tarih', r => date(r.tarih)], ['Saat', r => r.saat?.slice(0, 5) ?? null],
     ['Danışman', r => r.danisman?.ad_soyad ?? null], ['Atayan', r => r.gorev_atayan_adi],

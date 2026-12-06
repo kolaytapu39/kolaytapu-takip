@@ -1,5 +1,6 @@
 import { makeErrorReporter } from './error-reporting'
 import { createClient, type Session } from '@supabase/supabase-js'
+import type { Expense, ExpenseInput, OfficeIncome, RecurringExpense, RecurringExpenseInput } from '../types'
 import type { Task, TaskInput } from '../types'
 import type { AdvisorSale, AdvisorSaleRow, VisibleSale, VisibleSaleCorrection, DayRange, EarningsMonth, ExportRecords, Sale, SaleApprovalValues, SaleCorrection, SaleInput, CalendarDayCount, CalendarPresentation, OfficeShowing, OfficeShowingRow } from '../types'
 import type { LandDealInput, LandDealKind, LandDealPresentation, LandDealPresentationInput, LandDealPrivate, LandDealRecords } from '../types'
@@ -783,6 +784,8 @@ export function advisorSaleExportRows() {
 }
 
 export const exportRecords = {
+  expenses: () => tableRows<Expense>('giderler', '*'),
+  recurringExpenses: () => tableRows<RecurringExpense>('gider_kalemleri', '*'),
   tasks: () => tableRows<Task>('gorevler', taskColumns),
   customers: () => tableRows<ExportRecords['customers'][number]>('musteriler', '*'),
   showings: () => tableRows<Showing>('gosterimler', showingColumns),
@@ -1011,4 +1014,49 @@ export async function clearSystemErrors() {
   const { error } = await supabase.from('hata_kayitlari').delete().not('id', 'is', null)
   reportError('clearSystemErrors', error)
   result(null, error, 'Sistem hataları temizlenemedi.')
+}
+
+export async function prepareExpenses(month: string) {
+  const { error } = await supabase.rpc('ay_giderlerini_hazirla', { p_ay: month })
+  reportError('prepareExpenses', error)
+  result(undefined, error, 'Ayın giderleri hazırlanamadı.')
+}
+
+export async function officeExpenseRecords(range: DayRange) {
+  const [expenses, income] = await Promise.all([
+    tableRows<Expense & { gider_kalemleri: Pick<RecurringExpense, 'aktif' | 'bitis_ayi'> | null }>(
+      'giderler', '*,gider_kalemleri(aktif,bitis_ayi)', query => {
+        query.gte('ay', range.start).lt('ay', range.end)
+      }),
+    tableRows<OfficeIncome>('satis_komisyonlari', 'id,durum,ofis_payi,tamamlanma_tarihi', query => {
+      query.eq('durum', 'tamamlandi').gte('tamamlanma_tarihi', istanbulMidnight(range.start))
+        .lt('tamamlanma_tarihi', istanbulMidnight(range.end))
+    }),
+  ])
+  expenses.sort((a, b) => a.tarih.localeCompare(b.tarih) || a.id.localeCompare(b.id))
+  return { expenses, income }
+}
+
+export async function saveExpense(id: string | null, values: ExpenseInput, recurring: RecurringExpenseInput | null, applyFuture: boolean) {
+  const { error } = await supabase.rpc('gider_kaydet', {
+    p_gider: id, p_degerler: values, p_kalem: recurring, p_ileri: applyFuture,
+  })
+  reportError('saveExpense', error)
+  result(undefined, error, 'Gider kaydedilemedi. Bilgileri kontrol edip tekrar deneyin.')
+}
+
+export async function stopRecurringExpense(id: string, month: string) {
+  const { error } = await supabase.rpc('gider_kalemini_guncelle', {
+    p_kalem: id, p_degerler: { bitis_ayi: month }, p_bu_aydan: month,
+  })
+  reportError('stopRecurringExpense', error)
+  result(undefined, error, 'Düzenli ödeme durdurulamadı.')
+}
+
+export async function setExpensePaid(id: string, paid: boolean) {
+  const { data, error } = await supabase.from('giderler').update({
+    odendi: paid, odeme_tarihi: paid ? day() : null,
+  }).eq('id', id).select('id').single()
+  reportError('setExpensePaid', error)
+  requiredRow(data, error, 'Ödeme durumu güncellenemedi.')
 }

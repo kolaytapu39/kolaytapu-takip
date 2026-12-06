@@ -406,3 +406,20 @@ small.muted { display: block; }
 .showing-property-advisors .chip { flex: none; white-space: nowrap; }
 .showing-property-option { display: flex; align-items: center; gap: var(--space-3); }
 .showing-property-option.is-closed { opacity: .72; }
+
+.expense-period { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-2); align-items: center; text-align: center; }
+.expense-period button { min-width: 44px; font-size: 1.25rem; }
+.expense-bar-label, .expense-actions, .expense-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.expense-bar-label { justify-content: space-between; }
+.expense-tags:empty { display: none; }
+.expense-bar { height: 6px; margin-top: 4px; overflow: hidden; border-radius: var(--pill); background: var(--segment); }
+.expense-bar span { display: block; height: 100%; border-radius: inherit; background: var(--muted); }
+.expense-bar [data-tone="income"] { background: var(--ink); }
+.expense-bar [data-negative="true"] { background: var(--error); }
+.expense-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); }
+.expense-row > :is(strong, button) { justify-self: end; }
+.expense-paid input { accent-color: var(--ink); }
+.expense-table-scroll { overflow-x: auto; }
+.expense-table { width: 100%; font-variant-numeric: tabular-nums; }
+.expense-table th, .expense-table td { padding: var(--space-2); border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.expense-table th:first-child { text-align: left; padding-left: 0; }
