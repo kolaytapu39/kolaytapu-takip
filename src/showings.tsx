@@ -4,6 +4,7 @@ import * as api from './lib/api'
 import { day, displayDate, listingTitle, localDateTime, money, outcomes, phoneMask } from './lib/format'
 import { ChoiceGroup, Details, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, ShowingRow, useQuery, useSave } from './components'
 import { PropertyCardContent, propertyAdvisor } from './property-card'
+import { MyPerformance } from './dashboard'
 import { CalendarTodayCard } from './calendar'
 import { DeleteButton } from './records'
 import type { OfficeShowing, Profile, Showing, Outcome } from './types'
@@ -15,6 +16,7 @@ export function Today({ profile }: { profile: Profile }) {
     <CalendarTodayCard />
     <Heading title="Bugün"><Link className="primary" to="/gosterim/yeni">+ Gösterim ekle</Link></Heading>
     <p className="muted today-date">{displayDate(day())}</p>
+    {profile.rol === 'broker' ? <Link className="secondary" to="/pano">Ofis panosunu aç</Link> : <MyPerformance advisor={profile.id} />}
     <section><h2>Bugünkü gösterimlerim</h2>
       <PagedList load={load} empty="Bugün için gösterim kaydı yok." render={showing => <ShowingRow key={showing.id} showing={showing} context="today" />} />
     </section>

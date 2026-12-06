@@ -70,3 +70,18 @@ export function listingTitle(title: string) {
 }
 
 export const presentationOutcomes = { sunuldu: 'Sunuldu', ilgilendi: 'İlgilendi', teklif_verdi: 'Teklif verdi', reddetti: 'Reddetti', anlasildi: 'Anlaşıldı' }
+
+export const saleStatuses = { kapora: 'Kapora', tapu_bekleniyor: 'Tapu bekleniyor', tamamlandi: 'Tamamlandı', iptal: 'İptal' }
+export const saleOperations = { satis: 'Satış', kiralama: 'Kiralama' }
+
+export function monthRange(date = day(), offset = 0) {
+  const start = new Date(date.slice(0, 7) + '-01T12:00:00Z')
+  start.setUTCMonth(start.getUTCMonth() + offset)
+  const first = start.toISOString().slice(0, 10)
+  start.setUTCMonth(start.getUTCMonth() + 1)
+  return { start: first, end: start.toISOString().slice(0, 10) }
+}
+
+export function daysBetween(start: string, end: string) {
+  return (Date.parse(end) - Date.parse(start)) / 86_400_000
+}

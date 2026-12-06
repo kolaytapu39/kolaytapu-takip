@@ -91,3 +91,11 @@ Her aktarım ofisin tam ilan listesini temsil eder. Dosyada bulunmayan ilanlar p
 ## Ofis takvimi
 
 Yeni bir Supabase kurulumunda [0007_ofis_gosterimleri.sql](supabase/migrations/0007_ofis_gosterimleri.sql) dosyasını önceki migration’ların ardından çalıştırın. Takvim tüm aktif kullanıcılara ofis gösterimlerini açar. **Sadece benim** düğmesi takvimi kendi kayıtlarınıza sınırlar.
+
+### Adım 2 · Broker kontrolü
+
+Önceki migration’lardan sonra [0008_satis_tamamlanma_tarihi.sql](supabase/migrations/0008_satis_tamamlanma_tarihi.sql) dosyasını Supabase SQL Editor’de çalıştırın. Dönem özetleri tamamlanmış satış ve kiralamaları tamamlanma tarihine göre sayar. Eski tamamlanmış kayıtlarda tapu tarihi, o da boşsa migration öncesindeki son güncelleme zamanı kullanılır.
+
+1. Danışman A olarak **Diğer → Satışlar** ekranını açın. Yalnızca kendi satışlarınızı ve satış formunda kendi müşterilerinizi gördüğünüzü kontrol edin.
+2. Bir satışı **Tamamlandı** durumuyla kaydedin. Portföyün işlem tipine göre **Satıldı** veya **Kiralandı** olduğunu doğrulayın. Aynı satışın düzenleme adresini danışman olarak açtığınızda kayıt salt okunur olmalıdır. Satış tablosuna danışman oturumuyla doğrudan UPDATE de RLS tarafından engellenmelidir.
+3. Broker olarak aynı kaydı açıp düzenleyin. **Pano** ve **Ayarlar → Excel’e aktar** bölümlerinin açıldığını, danışman hesabında bu bölümlere erişilemediğini doğrulayın.
