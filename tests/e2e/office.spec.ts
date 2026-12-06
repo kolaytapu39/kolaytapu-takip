@@ -1,7 +1,7 @@
 import { Uint8ArrayReader, TextWriter, ZipReader } from '@zip.js/zip.js'
 import { createClient } from '@supabase/supabase-js'
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Page } from '@playwright/test'
+import { devices, expect, test, type Page } from '@playwright/test'
 import { day, displayDate, shiftDay } from '../../src/lib/format'
 
 const password = 'Yerel-Test-2026!'
@@ -133,9 +133,6 @@ test('broker Pano, hata kaydı, temizleme ve Excel indirmeyi kullanır', async (
 })
 
 test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve tamamlar', async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'standalone', { value: true })
-  })
   await signIn(page, 'danisman-b@example.test')
   await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
   await expect(page.getByText('Daire dosyasını hazırla', { exact: true })).toBeVisible()
@@ -197,6 +194,7 @@ test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve ta
   await expect(open).toHaveAttribute('rel', 'noopener')
   await expect(page.getByRole('button', { name: 'Hazırlanıyor…' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: "Google Takvim'e ekle" })).toBeVisible()
+  await expect(open).toHaveAttribute('href', /^https?:\/\//)
   const url = new URL((await open.getAttribute('href'))!)
   expect(url.pathname).toMatch(/^\/storage\/v1\/object\/sign\/takvim\/00000000-0000-4000-8000-000000000003\/[\da-f-]+\.ics$/)
   expect(url.searchParams.get('token')).toBeTruthy()
@@ -729,5 +727,34 @@ test.describe('390 px ana sayfalar', () => {
           .toBeLessThanOrEqual(0)
       })
     }
+  })
+})
+
+
+test.describe('iPhone standalone takvim bağlantısı', () => {
+  const { userAgent, viewport } = devices['iPhone 13']
+  test.use({ userAgent, viewport, isMobile: true, hasTouch: true })
+
+  test('Safari şemasını kullanır ve imzalı adresi panoya kopyalar', async ({ page, context }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'standalone', { value: true })
+    })
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await signIn(page, 'danisman-b@example.test')
+    await page.getByRole('link', { name: /Daire dosyasını hazırla/ }).click()
+    await page.getByRole('button', { name: 'iPhone takvimime ekle' }).click()
+    const open = page.getByRole('link', { name: 'Takvimde aç', exact: true })
+    await expect(open).toHaveAttribute('href', /^x-safari-https?:\/\//)
+    await expect(page.getByText("Safari açılır; çıkan ekranda Ekle'ye dokunun.", { exact: true })).toBeVisible()
+    const signedUrl = (await open.getAttribute('href'))!.slice('x-safari-'.length)
+    expect(new URL(signedUrl).searchParams.get('token')).toBeTruthy()
+
+    await page.getByRole('button', { name: 'Bağlantıyı kopyala' }).click()
+    await expect(page.getByText(/Bağlantı kopyalandı/)).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(signedUrl)
+
+    const response = await page.request.get(signedUrl)
+    expect(response.ok()).toBe(true)
+    expect(response.headers()['content-type']).toMatch(/^text\/calendar\b/i)
   })
 })

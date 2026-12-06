@@ -56,3 +56,9 @@ export function googleTaskUrl(task: Task) {
   })
   return 'https://calendar.google.com/calendar/render?' + params
 }
+
+export function taskCalendarLink(signedUrl: string, device: Pick<Navigator, 'userAgent' | 'platform' | 'maxTouchPoints'>) {
+  const ios = /iPhone|iPad|iPod/i.test(device.userAgent) ||
+    (device.platform === 'MacIntel' && device.maxTouchPoints > 1)
+  return { href: ios ? 'x-safari-' + signedUrl : signedUrl, ios }
+}

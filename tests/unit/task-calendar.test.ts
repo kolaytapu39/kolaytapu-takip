@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { taskIcs } from '../../src/lib/task-calendar'
+import { taskCalendarLink, taskIcs } from '../../src/lib/task-calendar'
 import type { Task } from '../../src/types'
 
 const task: Task = {
@@ -70,4 +70,17 @@ it('CRLF kullanır ve UTF-8 satırlarını karakterleri bölmeden 75 oktette kat
   const unfolded = ics.replaceAll('\r\n ', '')
   expect(unfolded).toContain('SUMMARY:' + title + '\r\n')
   expect(unfolded).toContain('DESCRIPTION:İlk\\nİkinci\\nÜçüncü\\nSon\\nÇağla\r\n')
+})
+
+
+it('iPhone ve iPad için HTTPS adresini Safari şemasına dönüştürür', () => {
+  const url = 'https://example.supabase.co/storage/v1/object/sign/takvim/gorev.ics?token=abc'
+  expect(taskCalendarLink(url, { userAgent: 'Mozilla/5.0 (iPhone)', platform: 'iPhone', maxTouchPoints: 5 }))
+    .toEqual({ href: 'x-safari-' + url, ios: true })
+  expect(taskCalendarLink(url, { userAgent: 'Mozilla/5.0 (iPad)', platform: 'iPad', maxTouchPoints: 5 }))
+    .toEqual({ href: 'x-safari-' + url, ios: true })
+  expect(taskCalendarLink(url, { userAgent: 'Mozilla/5.0 (Macintosh)', platform: 'MacIntel', maxTouchPoints: 5 }))
+    .toEqual({ href: 'x-safari-' + url, ios: true })
+  expect(taskCalendarLink(url, { userAgent: 'Mozilla/5.0 (Macintosh)', platform: 'MacIntel', maxTouchPoints: 0 }))
+    .toEqual({ href: url, ios: false })
 })

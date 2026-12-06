@@ -4,7 +4,7 @@ import { Field, formValues, Heading, Notice, PagedList, Select, useQuery, useSav
 import * as api from './lib/api'
 import { daysBetween, displayDate, displayWeekdayDate, listingTitle, monthRange, quickTaskTime, shiftDay } from './lib/format'
 import { Icon } from './icon'
-import { googleTaskUrl, taskIcs } from './lib/task-calendar'
+import { googleTaskUrl, taskCalendarLink, taskIcs } from './lib/task-calendar'
 import type { Profile, Task } from './types'
 
 const weekdays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
@@ -366,6 +366,18 @@ function TaskWeek({ start, selected, today, advisor, choose, revision }: {
 function TaskCalendarAction({ task, userId }: { task: Task; userId: string }) {
   const save = useSave()
   const [readyUrl, setReadyUrl] = useState<string>()
+  const [copyStatus, setCopyStatus] = useState<{ message: string; error?: boolean }>()
+  const calendarLink = readyUrl && taskCalendarLink(readyUrl, navigator)
+
+  async function copyLink() {
+    if (!readyUrl) return
+    try {
+      await navigator.clipboard.writeText(readyUrl)
+      setCopyStatus({ message: 'Bağlantı kopyalandı. Safari’nin adres alanına yapıştırabilirsiniz.' })
+    } catch {
+      setCopyStatus({ message: 'Bağlantı kopyalanamadı. Tekrar deneyin veya Google Takvim’i kullanın.', error: true })
+    }
+  }
 
   function prepare() {
     void save.run(async () => {
@@ -383,13 +395,18 @@ function TaskCalendarAction({ task, userId }: { task: Task; userId: string }) {
 
   return <div className="form">
     <div className="task-actions">
-      {readyUrl ? <a className="secondary" href={readyUrl} target="_blank" rel="noopener">Takvimde aç</a> :
+      {calendarLink ? <a className="secondary" href={calendarLink.href}
+        target={calendarLink.ios ? undefined : '_blank'} rel="noopener">Takvimde aç</a> :
         <button type="button" className="secondary" disabled={save.busy} onClick={prepare}>
           {save.busy ? 'Hazırlanıyor…' : 'iPhone takvimime ekle'}
         </button>}
       <a className="secondary" href={googleTaskUrl(task)} target="_blank" rel="noreferrer">Google Takvim'e ekle</a>
     </div>
-    {readyUrl && <p className="muted">Açılan ekranda Ekle'ye dokunun.</p>}
+    {calendarLink && <div>
+      <p className="muted">{calendarLink.ios ? "Safari açılır; çıkan ekranda Ekle'ye dokunun." : "Açılan ekranda Ekle'ye dokunun."}</p>
+      <button type="button" className="text-button" onClick={() => void copyLink()}>Bağlantıyı kopyala</button>
+      {copyStatus && <Notice error={copyStatus.error}>{copyStatus.message}</Notice>}
+    </div>}
     {save.error && <Notice error>{save.error}</Notice>}
   </div>
 }
