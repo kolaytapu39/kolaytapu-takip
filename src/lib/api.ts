@@ -403,7 +403,7 @@ export async function calendarDay(date: string, advisorIds: string[]) {
     allPages(async offset => {
       // Sunum tarihi saat içermeyen bir SQL date alanıdır.
       const query = supabase.rpc('kk_sunumlar_ofis', {})
-        .select('id,mahalle,ada,parsel,muteahhit_adi,danisman_adi,sonuc').eq('tarih', date)
+        .select('id,tarih,danisman_id,created_at,mahalle,ada,parsel,muteahhit_adi,danisman_adi,sonuc').eq('tarih', date)
       if (advisorIds.length) query.in('danisman_id', advisorIds)
       const { data, error } = await query.order('created_at').order('id')
         .range(offset, offset + pageSize - 1)
@@ -416,8 +416,8 @@ export async function calendarDay(date: string, advisorIds: string[]) {
 
 export async function calendarCounts(start: string, end: string, advisorIds: string[], includeAdvisors: boolean) {
   const columns = includeAdvisors
-    ? 'tarih,danisman_id,danisman_adi'
-    : 'tarih'
+    ? 'id,tarih,danisman_id,danisman_adi'
+    : 'id,tarih'
   const rows = await allPages(async offset => {
     const query = officeShowingsQuery({ start: istanbulMidnight(start), end: istanbulMidnight(end) }).select(columns)
     if (advisorIds.length) query.in('danisman_id', advisorIds)
