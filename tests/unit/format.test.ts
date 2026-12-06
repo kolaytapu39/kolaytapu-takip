@@ -17,6 +17,15 @@ describe('Türkiye tarih sınırları', () => {
     expect(day()).toBe(istanbulDay())
   })
 
+  it.each([
+    ['2026-04-18T21:30:00Z', '2026-04-20'],
+    ['2026-04-29T21:30:00Z', '2026-05-01'],
+    ['2026-12-31T20:59:59Z', '2027-01-01'],
+    ['2026-12-31T21:00:00Z', '2027-01-02'],
+  ])('İstanbul saatinde %s anından sonraki takvim gününü bulur', (instant, expected) => {
+    expect(shiftDay(istanbulDay(new Date(instant)), 1)).toBe(expected)
+  })
+
   it('hafta ve ay aralıklarının sonunu hariç tutar', () => {
     expect(weekRange('2026-01-01')).toEqual({ start: '2025-12-29', end: '2026-01-05' })
     expect(weekRange('2026-01-05', -1)).toEqual(weekRange('2026-01-01'))

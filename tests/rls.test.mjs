@@ -155,3 +155,30 @@ test('anon görev ekleyemez, güncelleyemez veya silemez', async () => {
   assert.equal((await table().update({ tamamlandi: true }).eq('id', taskB)).error?.code, '42501')
   assert.equal((await table().delete().eq('id', taskB)).error?.code, '42501')
 })
+
+test('bugün ve yarın sorgusu RLS, danışman filtresi ve açık görev sırasını korur', async () => {
+  const bugun = '2080-12-31'
+  const yarin = '2081-01-01'
+  const table = () => broker.from('gorevler')
+  const rows = success(await table().insert([
+    { ...taskInput(), tarih: bugun, danisman_id: advisorB, tamamlandi: true },
+    { ...taskInput(), tarih: yarin, danisman_id: advisorB },
+    { ...taskInput(), tarih: yarin, danisman_id: advisorB, saat: '09:00' },
+    { ...taskInput(), tarih: yarin, danisman_id: advisorB, tamamlandi: true },
+    { ...taskInput(), tarih: yarin, danisman_id: advisorA },
+  ]).select('id'))
+  const [today, untimed, timed, , other] = rows.map(row => row.id)
+  const ids = async (account, danisman) => success(await account.rpc('gorevler_bugun_yarin', { bugun, danisman })
+    .select('id,tarih,saat').order('tarih').order('saat', { nullsFirst: false }).order('id')).map(row => row.id)
+  try {
+    assert.deepEqual(await ids(advisor), [today, timed, untimed])
+    assert.deepEqual(await ids(advisor, advisorA), [])
+    assert.deepEqual(await ids(broker, advisorA), [other])
+    assert.deepEqual(new Set(await ids(broker)), new Set([today, timed, untimed, other]))
+    assert.equal(success(await advisor.rpc('acik_gorev_sayilari', { bugun }).single()).yarin, 2)
+    assert.ok((await anon.rpc('gorevler_bugun_yarin', { bugun })).error)
+    assert.ok((await anon.rpc('acik_gorev_sayilari', { bugun })).error)
+  } finally {
+    success(await table().delete().in('id', rows.map(row => row.id)))
+  }
+})

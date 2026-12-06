@@ -2,10 +2,11 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type R
 import { Link } from 'react-router-dom'
 import { Field, formValues, Heading, Notice, PagedList, Select, useQuery, useSave } from './components'
 import * as api from './lib/api'
-import { daysBetween, displayDate, listingTitle, monthRange, shiftDay } from './lib/format'
+import { daysBetween, displayDate, displayWeekdayDate, listingTitle, monthRange, shiftDay } from './lib/format'
 import { googleTaskUrl, openTaskCalendar } from './lib/task-calendar'
 import type { Profile, Task } from './types'
 
+const tomorrowPath = '/gorevler?gun=yarin'
 const weekdays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
 const monthLabel = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'Europe/Istanbul' })
 const reminderOptions = [
@@ -183,7 +184,7 @@ function TaskRow({ task, today, changed, showAdvisor = false, showDate = false, 
       </div>
     </div>
     {actions && <div className="task-actions">
-      {!task.tamamlandi && <button className="secondary" disabled={save.busy} onClick={() => update({ tarih: shiftDay(today, 1) })}>Yarına ertele</button>}
+      {!task.tamamlandi && task.tarih !== shiftDay(today, 1) && <button className="secondary" disabled={save.busy} onClick={() => update({ tarih: shiftDay(today, 1) })}>Yarına ertele</button>}
       <button className="secondary" disabled={save.busy} onClick={actions.edit}>Düzenle</button>
       <button className="secondary" disabled={save.busy} onClick={actions.remove}>Sil</button>
       <button className="secondary" onClick={() => openTaskCalendar(task)}>iPhone takvimime ekle</button>
@@ -193,19 +194,53 @@ function TaskRow({ task, today, changed, showAdvisor = false, showDate = false, 
   </li>
 }
 
-export function TasksPage({ profile, today, refreshCount }: { profile: Profile; today: string; refreshCount: () => void }) {
-  const [selected, setSelected] = useState(today)
-  const [month, setMonth] = useState(today)
+function TodayAndTomorrow({ today, tomorrow, advisor, render, addTomorrow, retry }: {
+  today: string; tomorrow: string; advisor?: string; render: (task: Task) => ReactNode; addTomorrow: () => void; retry: () => void
+}) {
+  const headingId = useId()
+  const { data, error } = useQuery(useCallback(() => api.tasksTodayAndTomorrow(today, advisor), [today, advisor]))
+  const loadToday = useCallback((offset: number) => offset === 0 && data
+    ? Promise.resolve(data.today) : api.tasks({ advisor, start: today, end: tomorrow }, offset),
+  [advisor, today, tomorrow, data])
+  const loadTomorrow = useCallback((offset: number) => offset === 0 && data
+    ? Promise.resolve(data.tomorrow) : api.tasks({ advisor, start: tomorrow, end: shiftDay(tomorrow, 1), completed: false }, offset),
+  [advisor, tomorrow, data])
+
+  return <>
+    <section className="panel">
+      <h2>{displayDate(today)}</h2>
+      {data ? <PagedList load={loadToday} empty="Bu görünümde görev yok." render={render} />
+        : <Notice error={Boolean(error)}>{error ?? 'Yükleniyor…'}</Notice>}
+      {error && <button type="button" className="secondary" onClick={retry}>Tekrar dene</button>}
+    </section>
+    <section className="panel" aria-labelledby={headingId}>
+      <h2 id={headingId}>Yaklaşan görevler · Yarın ({displayWeekdayDate(tomorrow)})</h2>
+      {data ? <PagedList load={loadTomorrow} empty="Yarın için görev yok" render={render} />
+        : <Notice error={Boolean(error)}>{error ?? 'Yükleniyor…'}</Notice>}
+      {data?.tomorrow.items.length === 0 &&
+        <button type="button" className="secondary" onClick={addTomorrow}>+ Yarına görev ekle</button>}
+    </section>
+  </>
+}
+
+export function TasksPage({ profile, today, startTomorrow, refreshCount }: {
+  profile: Profile; today: string; startTomorrow: boolean; refreshCount: () => void
+}) {
+  const tomorrow = shiftDay(today, 1)
+  const initialDate = startTomorrow ? tomorrow : today
+  const [selected, setSelected] = useState(initialDate)
+  const [month, setMonth] = useState(initialDate)
   const [advisor, setAdvisor] = useState(profile.id)
   const [filter, setFilter] = useState<Filter>('day')
   const [revision, setRevision] = useState(0)
   const [quick, setQuick] = useState('')
-  const [editor, setEditor] = useState<Task | 'new' | null>(null)
+  const [editor, setEditor] = useState<{ date: string; task?: Task } | null>(null)
   const [deleting, setDeleting] = useState<Task | null>(null)
   const quickSave = useSave()
   const broker = profile.rol === 'broker'
   const people = useQuery(useCallback(() => broker ? api.officeProfiles() : Promise.resolve([]), [broker]))
   const scope = advisor || undefined
+  const showingToday = filter === 'day' && selected === today
   const weekStart = monday(today)
   const start = filter === 'week' ? weekStart : filter === 'day' ? selected : undefined
   const end = filter === 'week' ? shiftDay(weekStart, 7) : filter === 'day' ? shiftDay(selected, 1) : undefined
@@ -227,10 +262,10 @@ export function TasksPage({ profile, today, refreshCount }: { profile: Profile; 
   }
   function render(task: Task, showDate = false) {
     return <TaskRow key={task.id} task={task} today={today} changed={changed} showAdvisor={!advisor} showDate={showDate}
-      actions={{ edit: () => setEditor(task), remove: () => setDeleting(task) }} />
+      actions={{ edit: () => setEditor({ date: task.tarih, task }), remove: () => setDeleting(task) }} />
   }
   return <div className="form">
-    <Heading title="Görevler"><button className="primary" onClick={() => setEditor('new')}>+ Görev</button></Heading>
+    <Heading title="Görevler"><button className="primary" onClick={() => setEditor({ date: selected })}>+ Görev</button></Heading>
     {broker && (people.data ? <Select label="Danışman" value={advisor} onChange={event => setAdvisor(event.target.value)} options={{
       [profile.id]: 'Benim', '': 'Tümü', ...Object.fromEntries(people.data.filter(person => person.id !== profile.id)
         .map(person => [person.id, person.ad_soyad])),
@@ -248,19 +283,21 @@ export function TasksPage({ profile, today, refreshCount }: { profile: Profile; 
       <button className="secondary" disabled={quickSave.busy}>Ekle</button>
     </form>
     {quickSave.error && <Notice error>{quickSave.error}</Notice>}
-    {filter === 'day' && selected === today && <section className="panel">
+    {showingToday && <section className="panel">
       <h2>Gecikenler</h2>
       <PagedList key={advisor + ':' + today + ':' + revision} load={overdue} empty="Geciken görev yok." render={task => render(task, true)} />
     </section>}
-    <section className="panel">
+    {showingToday ? <TodayAndTomorrow key={[advisor, today, revision].join(':')}
+      today={today} tomorrow={tomorrow} advisor={scope} render={render}
+      addTomorrow={() => setEditor({ date: tomorrow })} retry={() => setRevision(value => value + 1)} /> : <section className="panel">
       <h2>{filter === 'day' ? displayDate(selected) : filters[filter]}</h2>
       <PagedList key={[advisor, start, end, filter, revision].join(':')} load={load} empty="Bu görünümde görev yok."
         render={task => render(task, filter !== 'day')} />
-    </section>
-    {editor && <TaskEditor task={editor === 'new' ? undefined : editor} date={selected} advisor={advisor || profile.id}
+    </section>}
+    {editor && <TaskEditor task={editor.task} date={editor.date} advisor={advisor || profile.id}
       people={people.data ?? []} profile={profile} close={() => setEditor(null)}
       changed={(date, targetAdvisor) => {
-        choose(date)
+        if (!showingToday || editor.date !== tomorrow || date !== tomorrow) choose(date)
         if (advisor && targetAdvisor) setAdvisor(targetAdvisor)
         changed()
       }} />}
@@ -268,7 +305,9 @@ export function TasksPage({ profile, today, refreshCount }: { profile: Profile; 
   </div>
 }
 
-export function TodayTasks({ advisor, today, refreshCount }: { advisor: string; today: string; refreshCount: () => void }) {
+export function TodayTasks({ advisor, today, tomorrowCount, refreshCount }: {
+  advisor: string; today: string; tomorrowCount: number | null; refreshCount: () => void
+}) {
   const [revision, setRevision] = useState(0)
   const load = useCallback((offset: number) => api.tasks({ advisor, end: shiftDay(today, 1), completed: false }, offset), [advisor, today])
   return <section className="panel">
@@ -276,5 +315,6 @@ export function TodayTasks({ advisor, today, refreshCount }: { advisor: string; 
     <PagedList key={today + ':' + revision} load={load} empty="Bugün için açık veya geciken görev yok."
       render={task => <TaskRow key={task.id} task={task} today={today} showDate
         changed={() => { setRevision(value => value + 1); refreshCount() }} />} />
+    {tomorrowCount != null && <Link className="secondary mt-2" to={tomorrowPath}>Yarın: {tomorrowCount} görev</Link>}
   </section>
 }

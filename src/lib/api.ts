@@ -750,11 +750,25 @@ export function taskCalendar(start: string, end: string, advisor?: string) {
   })
 }
 
-export async function dueTaskCount(today: string, advisor: string) {
-  const { count, error } = await supabase.from('gorevler').select('id', { count: 'exact', head: true })
-    .eq('danisman_id', advisor).eq('tamamlandi', false).lte('tarih', today)
-  reportError('dueTaskCount', error)
-  return result(count, error, 'Açık görev sayısı yüklenemedi.')
+export async function tasksTodayAndTomorrow(today: string, advisor?: string) {
+  const { data, error } = await supabase.rpc('gorevler_bugun_yarin', { bugun: today, danisman: advisor })
+    .select(taskColumns).order('tarih').order('saat', { nullsFirst: false }).order('id')
+  reportError('tasksTodayAndTomorrow', error)
+  const rows = result((data ?? []) as Task[], error, 'Görevler yüklenemedi.')
+  function firstPage(items: Task[]): Page<Task> {
+    return { items: items.slice(0, pageSize), next: items.length > pageSize ? pageSize : null }
+  }
+  return {
+    today: firstPage(rows.filter(task => task.tarih === today)),
+    tomorrow: firstPage(rows.filter(task => task.tarih > today)),
+  }
+}
+
+export async function openTaskCounts(today: string) {
+  const { data, error } = await supabase.rpc('acik_gorev_sayilari', { bugun: today })
+    .single<{ vadesi_gelen: number; yarin: number }>()
+  reportError('openTaskCounts', error)
+  return requiredRow(data, error, 'Açık görev sayısı yüklenemedi.')
 }
 
 export async function taskOptions(advisor?: string) {
