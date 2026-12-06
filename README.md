@@ -53,9 +53,9 @@ Türkiye’de `*.pages.dev` adreslerine TFF kararı nedeniyle erişim engeli uyg
 ### Danışman erişimini doğrulayın
 
 1. İki deneme danışmanı oluşturun. Danışman A ile giriş yapın, bir deneme portföyü ve müşteri oluşturun. Portföye bir mal sahibi adı yazın. Sonra **Gösterim+** ile müşteriyi o portföye bağlayın. Gösterimin Bugün’de, müşteri detayında ve portföy geçmişinde göründüğünü kontrol edin.
-2. Çıkış yapıp danışman B ile giriş yapın. A’nın portföyü listede görünür. Mal sahibi bilgisi, düzenleme düğmesi ve A’nın gösterimi görünmez. A’nın müşterisini müşteri listesinde arayın ve müşterinin detay adresini doğrudan açmayı deneyin. Her iki durumda da müşteri bilgisi görünmemelidir.
+2. Çıkış yapıp danışman B ile giriş yapın. A’nın portföyü listede görünür. Mal sahibi bilgisi ve portföyü düzenleme düğmesi görünmez. A’nın gösterimi Takvim’de ve portföy geçmişinde görünür, dokununca salt okunur özet açılır. A’nın müşterisinin ofis kartında gösterim geçmişi açılır. Müşterinin özel detay adresi ve telefonu B’ye kapalı kalır.
 3. B ile yeni müşteri eklerken A’nın deneme telefonunu girin. Telefon sahibinin bağlı olduğu danışmanın adını içeren uyarıyı görmelisiniz. Müşteri detayları gizli kalmalıdır.
-4. Broker ile giriş yapın. Müşterinin ve gösterimin göründüğünü, portföy detayında mal sahibi bilgisinin açıldığını kontrol edin. Deneme kayıtlarını broker hesabıyla silebilirsiniz.
+4. Broker ile giriş yapın. Müşterinin ve gösterimin göründüğünü, portföy detayında mal sahibi bilgisinin açıldığını kontrol edin. Deneme müşterisini veya portföyü broker hesabıyla silebilirsiniz.
 
 ## 6. KVKK metnini tamamlayın
 
@@ -87,3 +87,7 @@ Her aktarım ofisin tam ilan listesini temsil eder. Dosyada bulunmayan ilanlar p
 2. Alt menüden **Kat Karşılığı** bölümünü açın. Telefonda seçenek **Diğer** menüsündedir. **Arsa Sahipleri** ve **Müteahhitler** sekmelerinde **Benimkiler** ile kendi kayıtlarınızı, **Ofis** ile ortak listeyi görüntüleyin.
 3. Detayda mahalle, arsa alanı ve arsa sahibine verilecek paya göre eşleşmeleri inceleyin. **Sunum ekle** ile görüşmeyi kaydedin. Aynı arsa ve müteahhit daha önce eşleştirilip sunum kaydı oluşturulduysa form uyarı gösterir.
 4. Yetkiyi denemek için danışman A ile telefon ve not içeren bir arsa veya müteahhit kaydedin. Danışman B ile **Ofis** listesinden detayını açın. Telefon, özel notlar ve düzenleme seçeneği görünmemeli. İki danışman sunum geçmişini görebilmeli. Broker hesabıyla telefon, notlar ve düzenleme seçeneği erişilebilir olmalı.
+
+## Ofis takvimi
+
+Yeni bir Supabase kurulumunda [0007_ofis_gosterimleri.sql](supabase/migrations/0007_ofis_gosterimleri.sql) dosyasını önceki migration’ların ardından çalıştırın. Takvim tüm aktif kullanıcılara ofis gösterimlerini açar. **Sadece benim** düğmesi takvimi kendi kayıtlarınıza sınırlar.

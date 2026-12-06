@@ -207,3 +207,28 @@ export interface LandDealPresentation extends LandDealPresentationInput {
   muteahhit_adi: string
   firma: string | null
 }
+
+export interface OfficeShowingRow extends ShowingInput {
+  id: string
+  musteri_adi: string
+  danisman_id: string
+  danisman_adi: string
+  portfoy_no: string | null
+  portfoy_baslik: string | null
+  portfoy_mahalle: string | null
+  kapak_yolu: string | null
+  benim: boolean
+}
+
+export interface OfficeShowing extends Showing {
+  benim: boolean
+  portfoy: (NonNullable<Showing['portfoy']> & { mahalle: string | null; kapak_yolu: string | null }) | null
+}
+
+export type CalendarPresentation = Pick<LandDealPresentation,
+  'id' | 'mahalle' | 'ada' | 'parsel' | 'muteahhit_adi' | 'danisman_adi' | 'sonuc'>
+
+export interface CalendarDayCount {
+  count: number
+  advisors: { id: string; name: string }[]
+}

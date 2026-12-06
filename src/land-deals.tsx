@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from '
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Details, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, Select, useQuery, useSave } from './components'
 import * as api from './lib/api'
-import { day, displayDate, phoneMask, searchable } from './lib/format'
+import { presentationOutcomes as outcomes, day, displayDate, phoneMask, searchable } from './lib/format'
 import type {
   LandDealContractor, LandDealInput, LandDealKind, LandDealPlot, LandDealPresentationInput,
   LandDealPrivate, LandDealRecords, Profile,
@@ -13,7 +13,6 @@ const tabs = { arsalar: 'Arsa Sahipleri', muteahhitler: 'Müteahhitler' }
 const newLabels = { arsalar: 'Yeni arsa', muteahhitler: 'Yeni müteahhit' }
 const contractorStatuses = { aktif: 'Aktif', pasif: 'Pasif' }
 const plotStatuses = { aktif: 'Aktif', gorusmede: 'Görüşmede', anlasildi: 'Anlaşıldı', pasif: 'Pasif' }
-const outcomes = { sunuldu: 'Sunuldu', ilgilendi: 'İlgilendi', teklif_verdi: 'Teklif verdi', reddetti: 'Reddetti', anlasildi: 'Anlaşıldı' }
 const number = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 6 })
 const ratio = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 6 })
 type Deal = LandDealRecords[LandDealKind]

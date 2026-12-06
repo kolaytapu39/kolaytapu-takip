@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { displayDate, outcomes, phoneMask } from './lib/format'
+import { displayDate, listingTitle, outcomes, phoneMask } from './lib/format'
 import type { Showing } from './types'
 
 export const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Beklenmeyen bir hata oluştu.'
@@ -88,9 +88,15 @@ export function Search({ label, value, setValue }: { label: string; value: strin
   return <Field label={label} type="search" value={value} onChange={event => setValue(event.target.value)} />
 }
 
-export function ShowingRow({ showing, context }: { showing: Showing; context: 'customer' | 'property' | 'today' }) {
-  const property = showing.portfoy?.baslik ?? showing.disaridan_adres ?? 'Portföy'
-  return <li className="record history">
+export function showingPath(showing: Pick<Showing, 'id' | 'tarih'>) {
+  return '/gosterim/' + showing.id + '?' + new URLSearchParams({ tarih: showing.tarih })
+}
+
+export function ShowingRow({ showing, context }: {
+  showing: Showing & { benim?: boolean }; context: 'customer' | 'property' | 'today'
+}) {
+  const property = showing.portfoy ? listingTitle(showing.portfoy.baslik) : showing.disaridan_adres ?? 'Portföy'
+  return <li><Link className="record history" to={showingPath(showing)}>
     <time dateTime={showing.tarih}>{displayDate(showing.tarih)}</time>
     <div>
       <strong>{context === 'property' ? showing.musteri?.ad_soyad ?? 'Müşteri' : property}</strong>
@@ -100,8 +106,8 @@ export function ShowingRow({ showing, context }: { showing: Showing; context: 'c
       {showing.musteri_yorumu && <p>Müşteri yorumu: {showing.musteri_yorumu}</p>}
       {showing.takip_tarihi && <p>Takip: {displayDate(showing.takip_tarihi)}</p>}
     </div>
-    <Link className="secondary" to={'/gosterim/' + showing.id}>Düzenle</Link>
-  </li>
+    <span className="secondary">{showing.benim === false ? 'Özeti gör' : 'Düzenle'}</span>
+  </Link></li>
 }
 
 export function Details({ entries }: { entries: [string, ReactNode][] }) {

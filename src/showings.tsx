@@ -1,16 +1,18 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import * as api from './lib/api'
-import { day, displayDate, listingTitle, localDateTime, outcomes, phoneMask } from './lib/format'
-import { ChoiceGroup, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, ShowingRow, useQuery, useSave } from './components'
+import { day, displayDate, listingTitle, localDateTime, money, outcomes, phoneMask } from './lib/format'
+import { ChoiceGroup, Details, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, ShowingRow, useQuery, useSave } from './components'
 import { PropertyCardContent, propertyAdvisor } from './property-card'
+import { CalendarTodayCard } from './calendar'
 import { DeleteButton } from './records'
-import type { Profile, Showing, Outcome } from './types'
+import type { OfficeShowing, Profile, Showing, Outcome } from './types'
 
 export function Today({ profile }: { profile: Profile }) {
-  const load = useCallback((offset: number) => api.showings({ todayFor: profile.id }, offset), [profile.id])
+  const load = useCallback((offset: number) => api.myTodayShowings(profile.id, offset), [profile.id])
   const followUps = useCallback((offset: number) => api.customers({ advisor: profile.id, overdue: 'today' }, offset), [profile.id])
   return <>
+    <CalendarTodayCard />
     <Heading title="Bugün"><Link className="primary" to="/gosterim/yeni">+ Gösterim ekle</Link></Heading>
     <p className="muted today-date">{displayDate(day())}</p>
     <section><h2>Bugünkü gösterimlerim</h2>
@@ -33,12 +35,41 @@ export function ShowingPage({ profile }: { profile: Profile }) {
 }
 
 function ExistingShowing({ id, profile }: { id: string; profile: Profile }) {
-  const load = useCallback(() => api.getShowing(id), [id])
+  const [params] = useSearchParams()
+  const timestamp = params.get('tarih')
+  const load = useCallback(async () => {
+    const owned = await api.getShowing(id, profile.id)
+    if (owned) return { owned, summary: null }
+    return { owned: null, summary: await api.getOfficeShowing(id, timestamp) }
+  }, [id, profile.id, timestamp])
   const { data, error } = useQuery(load)
   if (!data) return <Notice error={Boolean(error)}>{error ?? 'Gösterim yükleniyor…'}</Notice>
+  if (!data.owned) return <ShowingSummary row={data.summary} />
   return <>
-    <ShowingForm row={data} />
+    <ShowingForm row={data.owned} />
     {profile.rol === 'broker' && <DeleteButton table="gosterimler" id={id} path="/" />}
+  </>
+}
+
+function ShowingSummary({ row }: { row: OfficeShowing }) {
+  return <>
+    <Heading title="Gösterim özeti" />
+    <section className="panel">
+      <Details entries={[
+        ['Tarih ve saat', displayDate(row.tarih)],
+        ['Danışman', row.danisman?.ad_soyad],
+        ['Müşteri', row.musteri?.ad_soyad],
+        ['Portföy', row.portfoy && listingTitle(row.portfoy.baslik)],
+        ['Mahalle', row.portfoy?.mahalle],
+        ['Ofis dışı adres', row.disaridan_adres],
+        ['İlgi', row.ilgi + '/5'],
+        ['Sonuç', outcomes[row.sonuc]],
+        ['Teklif tutarı', row.teklif_tutari === null ? null : money(row.teklif_tutari)],
+        ['Müşteri yorumu', row.musteri_yorumu],
+        ['Takip tarihi', row.takip_tarihi && displayDate(row.takip_tarihi)],
+        ['Notlar', row.notlar],
+      ]} />
+    </section>
   </>
 }
 

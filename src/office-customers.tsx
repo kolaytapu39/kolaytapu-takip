@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Field, Notice, PagedList, Search, Select, useQuery } from './components'
-import { officeCustomers, pageSize } from './lib/api'
+import { Field, Notice, PagedList, Search, Select, ShowingRow, useQuery } from './components'
+import { officeCustomers, officeShowings, pageSize } from './lib/api'
 import { categories, customerOperations, customerStatuses, interests, money, searchable } from './lib/format'
 import type { OfficeCustomer, Property } from './types'
 
@@ -14,6 +14,8 @@ function budgetLabel({ butce_min: min, butce_max: max }: OfficeCustomer) {
 }
 
 function OfficeCustomerCard({ row, broker }: { row: OfficeCustomer; broker: boolean }) {
+  const [expanded, setExpanded] = useState(false)
+  const history = useCallback((offset: number) => officeShowings({ customer: row.id }, offset), [row.id])
   const criteria = [
     row.aradigi && categories[row.aradigi],
     row.oda_tercihi,
@@ -32,11 +34,14 @@ function OfficeCustomerCard({ row, broker }: { row: OfficeCustomer; broker: bool
   return <li>
     {row.benim || broker
       ? <Link className="record record-link" to={'/musteriler/' + row.id}>{content}</Link>
-      : <details className="office-customer-summary">
+      : <details className="office-customer-summary" onToggle={event => setExpanded(event.currentTarget.open)}>
           <summary className="record record-link">{content}<span className="office-summary-toggle" aria-hidden="true" /></summary>
           <div className="office-summary-body">
             <p>Durum: {customerStatuses[row.durum]}</p>
-            <p className="muted">Telefon ve notlar yalnızca müşterinin danışmanına görünür</p>
+            <p className="muted">Telefon ve müşteri kaydındaki notlar yalnızca müşterinin danışmanına görünür</p>
+            <h3 className="my-2 font-semibold">Gösterim geçmişi</h3>
+            {expanded && <PagedList load={history} empty="Bu müşteri için henüz gösterim kaydı yok." render={showing =>
+              <ShowingRow key={showing.id} showing={showing} context="customer" />} />}
           </div>
         </details>}
   </li>

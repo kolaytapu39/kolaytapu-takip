@@ -1,7 +1,8 @@
 import { createClient, type Session } from '@supabase/supabase-js'
+import type { CalendarDayCount, CalendarPresentation, OfficeShowing, OfficeShowingRow } from '../types'
 import type { LandDealInput, LandDealKind, LandDealPresentation, LandDealPresentationInput, LandDealPrivate, LandDealRecords } from '../types'
 import type { Customer, Filters, OfficeCustomer, Profile, Property, PropertyOwner, PropertyWithListing, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput } from '../types'
-import { day, phoneDigits, requiredPhone, searchable } from './format'
+import { day, istanbulDay, istanbulMidnight, phoneDigits, requiredPhone, searchable, shiftDay } from './format'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -177,22 +178,19 @@ export async function saveCustomer(values: Partial<Customer> & Pick<Customer, 'a
   return requiredRow(data, error, 'Müşteri kaydedilemedi. Bilgileri ve erişim izninizi kontrol edin.')
 }
 
-export async function showings(filters: { customer?: string; property?: string; todayFor?: string }, offset: number): Promise<Page<Showing> & { count: number | null }> {
-  let query = supabase.from('gosterimler').select(showingColumns, { count: 'exact' })
-  if (filters.customer) query = query.eq('musteri_id', filters.customer)
-  if (filters.property) query = query.eq('portfoy_id', filters.property)
-  if (filters.todayFor) {
-    query = query.eq('danisman_id', filters.todayFor)
-      .gte('tarih', day() + 'T00:00:00+03:00').lt('tarih', day(1) + 'T00:00:00+03:00')
-  }
+export async function myTodayShowings(advisor: string, offset: number): Promise<Page<Showing> & { count: number | null }> {
+  const today = day()
+  const query = supabase.from('gosterimler').select(showingColumns, { count: 'exact' }).eq('danisman_id', advisor)
+    .gte('tarih', istanbulMidnight(today)).lt('tarih', istanbulMidnight(shiftDay(today, 1)))
   const { data, error, count } = await query.order('tarih', { ascending: false }).order('id').range(offset, offset + pageSize - 1).returns<Showing[]>()
   const items = result(data ?? [], error, 'Gösterimler yüklenemedi.')
   return { items, count, next: count !== null && offset + items.length < count ? offset + items.length : null }
 }
 
-export async function getShowing(id: string) {
-  const { data, error } = await supabase.from('gosterimler').select(showingColumns).eq('id', id).single<Showing>()
-  return result(data, error, 'Gösterim bulunamadı veya erişim izniniz yok.')
+export async function getShowing(id: string, advisor: string) {
+  const { data, error } = await supabase.from('gosterimler').select(showingColumns)
+    .eq('id', id).eq('danisman_id', advisor).maybeSingle<Showing>()
+  return result(data, error, 'Gösterim yüklenemedi.')
 }
 
 export async function saveShowing(values: ShowingInput, id?: string) {
@@ -335,4 +333,120 @@ export async function hasLandDealPresentation(arsa: string, muteahhit: string) {
 export async function saveLandDealPresentation(input: LandDealPresentationInput) {
   const { error } = await supabase.from('kk_sunumlar').insert(input)
   result(null, error, 'Sunum kaydedilemedi.')
+}
+
+const officeShowingColumns = 'id,tarih,portfoy_id,disaridan_adres,musteri_id,musteri_adi,danisman_id,danisman_adi,' +
+  'ilgi,musteri_yorumu,sonuc,teklif_tutari,takip_tarihi,notlar,portfoy_no,portfoy_baslik,portfoy_mahalle,kapak_yolu,benim'
+
+function officeShowingsQuery(
+  filters: { start?: string; end?: string; property?: string; customer?: string },
+  options?: { head?: boolean; count: 'exact' },
+) {
+  const { start, end, property, customer } = filters
+  return supabase.rpc('ofis_gosterimleri', { p_bas: start, p_bit: end, p_portfoy: property, p_musteri: customer }, options)
+}
+
+function officeShowing(row: OfficeShowingRow): OfficeShowing {
+  const { portfoy_id, portfoy_baslik, portfoy_no, portfoy_mahalle, kapak_yolu } = row
+  return {
+    ...row,
+    musteri: { id: row.musteri_id, ad_soyad: row.musteri_adi },
+    danisman: { ad_soyad: row.danisman_adi },
+    portfoy: portfoy_id && portfoy_baslik !== null && portfoy_no !== null
+      ? { id: portfoy_id, baslik: portfoy_baslik, portfoy_no, mahalle: portfoy_mahalle, kapak_yolu }
+      : null,
+  }
+}
+
+export async function officeShowings(filters: { property?: string; customer?: string }, offset: number): Promise<Page<OfficeShowing> & { count: number | null }> {
+  const { data, error, count } = await officeShowingsQuery(filters, { count: 'exact' }).select(officeShowingColumns)
+    .order('tarih', { ascending: false }).order('id').range(offset, offset + pageSize - 1)
+  if (error || !Array.isArray(data)) throw new Error('Ofis gösterimleri yüklenemedi.')
+  return {
+    items: (data as unknown as OfficeShowingRow[]).map(officeShowing),
+    count,
+    next: count !== null && offset + data.length < count && data.length > 0 ? offset + data.length : null,
+  }
+}
+
+export async function getOfficeShowing(id: string, timestamp: string | null) {
+  const time = timestamp && Date.parse(timestamp)
+  const filters = typeof time === 'number' && Number.isFinite(time)
+    ? { start: new Date(time).toISOString(), end: new Date(time + 1).toISOString() }
+    : {}
+  const { data, error } = await officeShowingsQuery(filters).select(officeShowingColumns).eq('id', id).maybeSingle<OfficeShowingRow>()
+  return officeShowing(requiredRow(data, error, 'Gösterim bulunamadı veya erişim izniniz yok.'))
+}
+
+async function calendarRows<T>(fetchPage: (offset: number) => Promise<T[]>) {
+  const items: T[] = []
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await fetchPage(offset)
+    items.push(...page)
+    if (page.length < pageSize) return items
+  }
+}
+
+export async function calendarDay(date: string, advisorIds: string[]) {
+  const end = shiftDay(date, 1)
+  const [showings, presentations] = await Promise.all([
+    calendarRows(async offset => {
+      const query = officeShowingsQuery({ start: istanbulMidnight(date), end: istanbulMidnight(end) })
+        .select(officeShowingColumns)
+      if (advisorIds.length) query.in('danisman_id', advisorIds)
+      const { data, error } = await query.order('tarih').order('id').range(offset, offset + pageSize - 1)
+      if (error || !Array.isArray(data)) throw new Error('Takvim gösterimleri yüklenemedi.')
+      return (data as unknown as OfficeShowingRow[]).map(officeShowing)
+    }),
+    calendarRows(async offset => {
+      // Sunum tarihi saat içermeyen bir SQL date alanıdır.
+      const query = supabase.rpc('kk_sunumlar_ofis', {})
+        .select('id,mahalle,ada,parsel,muteahhit_adi,danisman_adi,sonuc').eq('tarih', date)
+      if (advisorIds.length) query.in('danisman_id', advisorIds)
+      const { data, error } = await query.order('created_at').order('id')
+        .range(offset, offset + pageSize - 1)
+      if (error || !Array.isArray(data)) throw new Error('Takvim sunumları yüklenemedi.')
+      return data as CalendarPresentation[]
+    }),
+  ])
+  return { showings, presentations }
+}
+
+export async function calendarCounts(start: string, end: string, advisorIds: string[], includeAdvisors: boolean) {
+  const columns = includeAdvisors
+    ? 'tarih,danisman_id,danisman_adi'
+    : 'tarih'
+  const rows = await calendarRows(async offset => {
+    const query = officeShowingsQuery({ start: istanbulMidnight(start), end: istanbulMidnight(end) }).select(columns)
+    if (advisorIds.length) query.in('danisman_id', advisorIds)
+    const { data, error } = await query.order('tarih').order('id').range(offset, offset + pageSize - 1)
+    if (error || !Array.isArray(data)) throw new Error('Takvim gösterim sayıları yüklenemedi.')
+    return data as unknown as ({ tarih: string } & Partial<Pick<OfficeShowingRow, 'danisman_id' | 'danisman_adi'>>)[]
+  })
+  const counts = new Map<string, CalendarDayCount>()
+  for (const row of rows) {
+    const date = istanbulDay(new Date(row.tarih))
+    const entry = counts.get(date) ?? { count: 0, advisors: [] }
+    entry.count++
+    const advisorId = row.danisman_id
+    if (advisorId && !entry.advisors.some(advisor => advisor.id === advisorId)) {
+      entry.advisors.push({ id: advisorId, name: row.danisman_adi ?? 'Danışman' })
+    }
+    counts.set(date, entry)
+  }
+  return counts
+}
+
+export async function calendarRecentCounts(today: string) {
+  const yesterday = shiftDay(today, -1)
+  async function count(start: string, end: string) {
+    const { count, error } = await officeShowingsQuery({ start: istanbulMidnight(start), end: istanbulMidnight(end) },
+      { head: true, count: 'exact' }).select('id')
+    return requiredRow(count, error, 'Takvim özeti yüklenemedi.')
+  }
+  const [previous, current] = await Promise.all([
+    count(yesterday, today),
+    count(today, shiftDay(today, 1)),
+  ])
+  return { yesterday: previous, today: current }
 }

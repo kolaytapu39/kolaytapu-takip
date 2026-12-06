@@ -27,7 +27,7 @@ p, dd { overflow-wrap: anywhere; }
 
 .content { @apply mx-auto max-w-4xl pt-5 sm:pt-8; padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
 .tabbar { @apply fixed inset-x-0 bottom-0 z-10 shadow-lg; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-.tabbar > div { @apply mx-auto grid max-w-4xl grid-cols-5 md:grid-cols-6; }
+.tabbar > div { @apply mx-auto grid max-w-4xl grid-cols-5 md:grid-cols-7; }
 .tabbar a, .tabbar-more-button { @apply flex min-h-16 flex-col items-center justify-center gap-1 border-t-2 border-transparent px-1 text-xs font-semibold text-neutral-200 sm:text-sm; }
 .tabbar a.active, .tabbar-more-button.active { @apply border-gold text-gold; }
 .tabbar a:focus-visible, .tabbar-more-button:focus-visible, .logout:focus-visible { outline-color: var(--color-gold); outline-offset: -3px; }
@@ -130,3 +130,44 @@ legend { @apply mb-2 font-semibold; }
 .office-summary-toggle::before { content: '+'; }
 .office-customer-summary[open] .office-summary-toggle::before { content: '−'; }
 .office-summary-body { @apply grid gap-1 px-4 py-2; }
+
+.calendar-content { @apply max-w-7xl; }
+.calendar { @apply grid gap-4; touch-action: pan-y pinch-zoom; }
+.calendar-header { @apply grid gap-3; }
+.calendar-views { @apply grid w-full max-w-xs grid-cols-3 rounded-xl bg-neutral-200 p-1; }
+.calendar-views button { @apply min-h-11 rounded-lg font-semibold; }
+.calendar-views button[aria-pressed='true'] { @apply bg-gold text-coal; }
+.calendar-heading { @apply flex items-center gap-2 sm:gap-4; }
+.calendar-heading h1 { @apply flex-1 text-center text-2xl sm:text-4xl; }
+.calendar-heading button { @apply min-w-11 px-2; }
+.calendar-tools { @apply relative flex flex-wrap items-end gap-2; }
+.calendar-tools input[type='date'] { @apply min-h-11; }
+.calendar-filter summary { @apply cursor-pointer list-none; }
+.calendar-filter summary::-webkit-details-marker { display: none; }
+.calendar-filter-options { @apply absolute right-0 top-full z-10 mt-1 w-56 max-w-[80vw] shadow-lg; }
+.calendar-filter-options fieldset { @apply max-h-64 overflow-y-auto; }
+.calendar-filter-options label { @apply flex min-h-11 flex-row items-center gap-2; }
+.calendar-filter-options input { @apply size-5 min-h-0 p-0 accent-yellow-500; }
+.calendar-summary { @apply grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5; }
+.calendar-summary div { @apply flex flex-col-reverse; }
+.calendar-summary dt { @apply text-sm text-neutral-600; }
+.calendar-summary dd { @apply text-2xl font-bold tabular-nums; }
+.calendar-groups { @apply grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3; }
+.calendar-rows { @apply mt-3 grid gap-2; }
+.calendar-rows + button { @apply mt-3; }
+.calendar-showing { @apply grid min-w-0 gap-2 rounded-xl border border-neutral-200 p-3 hover:border-yellow-600; }
+.calendar-row-heading, .calendar-row-meta { @apply flex flex-wrap items-center gap-x-2 gap-y-1; }
+.calendar-row-heading time { @apply text-sm font-semibold tabular-nums text-neutral-600; }
+.calendar-property { @apply grid grid-cols-[3rem_minmax(0,1fr)] items-center gap-2; }
+.calendar-badge { @apply inline-flex w-fit items-center rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-semibold text-coal; }
+.calendar-interest { @apply whitespace-nowrap text-amber-800; }
+.calendar-presentation { @apply flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-indigo-50 p-3; }
+.calendar-presentation .calendar-badge { @apply bg-indigo-100 text-indigo-950; }
+.calendar-grid { @apply grid grid-cols-7 gap-1 sm:gap-2; }
+.calendar-weekday { @apply py-2 text-center text-xs font-semibold text-neutral-600 sm:text-sm; }
+.calendar-cell { @apply flex min-h-16 min-w-0 flex-col items-center gap-1 rounded-lg border border-neutral-200 bg-white px-0.5 py-2 text-sm sm:min-h-24 sm:px-2; }
+.calendar-cell[aria-pressed='true'] { @apply border-coal; }
+.calendar-cell[aria-current='date'] strong { @apply rounded-full bg-coal px-2 text-white; }
+.calendar-initials { @apply flex flex-wrap justify-center gap-0.5; }
+.calendar-initials .calendar-badge { @apply px-1; }
+.calendar-today-card { @apply mb-4 flex min-h-11 flex-wrap items-center justify-between gap-2 hover:border-yellow-600; }

@@ -6,6 +6,7 @@ import type { Session } from '@supabase/supabase-js'
 import * as api from './lib/api'
 import { Field, formValues, Notice, useQuery, useSave } from './components'
 import { CustomerPage, Customers, Properties, PropertyPage } from './records'
+import { CalendarPage } from './calendar'
 import { ShowingPage, Today } from './showings'
 import { SahibindenImportPage, SahibindenListingPage, SahibindenListings } from './sahibinden'
 import { LandDealPage, LandDeals } from './land-deals'
@@ -19,6 +20,7 @@ const tabs = [
   { to: '/portfoyler', label: 'Portföyler', icon: 'M3 10l9-7 9 7v10H3z M9 20v-7h6v7' },
   { to: '/ilanlar', label: 'İlanlar', icon: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5' },
   { to: '/kat-karsiligi', label: 'Kat Karşılığı', icon: 'M3 21h18 M5 21V8l7-5 7 5v13 M9 21v-6h6v6 M9 10h6' },
+  { to: '/takvim', label: 'Takvim', icon: 'M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4 M8 15h3 M13 15h3' },
 ]
 
 function TabIcon({ path }: { path: string }) {
@@ -256,7 +258,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <button className="logout" onClick={() => void save.run(api.signOut)} disabled={save.busy}>Çıkış yap</button>
       </div>
     </div></header>
-    <main className="content">
+    <main className={location.pathname === '/takvim' ? 'content calendar-content' : 'content'}>
       {save.error && <Notice error>{save.error}</Notice>}
       <Routes>
         <Route index element={<>
@@ -271,6 +273,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="musteriler/yeni" element={<CustomerPage profile={profile} />} />
         <Route path="musteriler/:id" element={<CustomerPage profile={profile} />} />
         <Route path="musteriler/:id/duzenle" element={<CustomerPage edit profile={profile} />} />
+        <Route path="takvim" element={<CalendarPage advisorId={profile.id} />} />
         <Route path="gosterim/yeni" element={<ShowingPage profile={profile} />} />
         <Route path="gosterim/:id" element={<ShowingPage profile={profile} />} />
         <Route path="kat-karsiligi" element={<LandDeals profile={profile} />} />
