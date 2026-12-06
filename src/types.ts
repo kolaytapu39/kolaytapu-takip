@@ -207,3 +207,16 @@ export interface LandDealPresentation extends LandDealPresentationInput {
   muteahhit_adi: string
   firma: string | null
 }
+
+export type CalendarShowing = Pick<Showing, 'id' | 'tarih' | 'danisman_id' | 'danisman' | 'musteri_id' | 'musteri' |
+  'portfoy_id' | 'disaridan_adres' | 'ilgi' | 'sonuc' | 'teklif_tutari' | 'notlar'> & {
+  portfoy: (Pick<Property, 'baslik' | 'mahalle'> & { sahibinden_ilanlar: Pick<SahibindenListing, 'kapak_yolu'> | null }) | null
+}
+
+export type CalendarPresentation = Pick<LandDealPresentation,
+  'id' | 'mahalle' | 'ada' | 'parsel' | 'muteahhit_adi' | 'danisman_adi' | 'sonuc'>
+
+export interface CalendarDayCount {
+  count: number
+  advisors: { id: string; name: string }[]
+}

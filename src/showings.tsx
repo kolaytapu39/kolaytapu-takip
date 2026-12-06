@@ -4,6 +4,7 @@ import * as api from './lib/api'
 import { day, displayDate, listingTitle, localDateTime, outcomes, phoneMask } from './lib/format'
 import { ChoiceGroup, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, ShowingRow, useQuery, useSave } from './components'
 import { PropertyCardContent, propertyAdvisor } from './property-card'
+import { CalendarTodayCard } from './calendar'
 import { DeleteButton } from './records'
 import type { Profile, Showing, Outcome } from './types'
 
@@ -11,6 +12,7 @@ export function Today({ profile }: { profile: Profile }) {
   const load = useCallback((offset: number) => api.showings({ todayFor: profile.id }, offset), [profile.id])
   const followUps = useCallback((offset: number) => api.customers({ advisor: profile.id, overdue: 'today' }, offset), [profile.id])
   return <>
+    {profile.rol === 'broker' && <CalendarTodayCard />}
     <Heading title="Bugün"><Link className="primary" to="/gosterim/yeni">+ Gösterim ekle</Link></Heading>
     <p className="muted today-date">{displayDate(day())}</p>
     <section><h2>Bugünkü gösterimlerim</h2>

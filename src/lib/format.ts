@@ -5,10 +5,28 @@ const dateFormat = new Intl.DateTimeFormat('tr-TR', { timeZone: zone, dateStyle:
 const dateTimeFormat = new Intl.DateTimeFormat('tr-TR', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' })
 const currency = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 })
 
+export function istanbulDay(value = new Date()) {
+  return dayFormat.format(value)
+}
+
+export function shiftDay(date: string, offset: number) {
+  const value = new Date(date + 'T12:00:00Z')
+  value.setUTCDate(value.getUTCDate() + offset)
+  return value.toISOString().slice(0, 10)
+}
+
 export function day(offset = 0) {
-  const today = new Date(dayFormat.format(new Date()) + 'T12:00:00+03:00')
-  today.setUTCDate(today.getUTCDate() + offset)
-  return dayFormat.format(today)
+  return shiftDay(istanbulDay(), offset)
+}
+
+export function istanbulMidnight(date: string) {
+  const utc = Date.parse(date + 'T00:00:00Z')
+  const local = Date.parse(localDateTime(new Date(utc)) + ':00Z')
+  return new Date(utc - (local - utc)).toISOString()
+}
+
+export function displayTime(value: string) {
+  return timeFormat.format(new Date(value))
 }
 
 export function localDateTime(value = new Date()) {
@@ -50,3 +68,5 @@ export const sources: Record<string, string> = { sahibinden: 'Sahibinden', emlak
 export function listingTitle(title: string) {
   return title.replace(/^\s*kolaytapu(?:['’]dan)?(?:\s*[-–—:]\s*|\s+)/i, '').trim() || title
 }
+
+export const presentationOutcomes = { sunuldu: 'Sunuldu', ilgilendi: 'İlgilendi', teklif_verdi: 'Teklif verdi', reddetti: 'Reddetti', anlasildi: 'Anlaşıldı' }

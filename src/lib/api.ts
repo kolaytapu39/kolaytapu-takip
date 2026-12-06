@@ -1,7 +1,8 @@
 import { createClient, type Session } from '@supabase/supabase-js'
+import type { CalendarDayCount, CalendarPresentation, CalendarShowing } from '../types'
 import type { LandDealInput, LandDealKind, LandDealPresentation, LandDealPresentationInput, LandDealPrivate, LandDealRecords } from '../types'
 import type { Customer, Filters, OfficeCustomer, Profile, Property, PropertyOwner, PropertyWithListing, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput } from '../types'
-import { day, phoneDigits, requiredPhone, searchable } from './format'
+import { day, istanbulDay, istanbulMidnight, phoneDigits, requiredPhone, searchable, shiftDay } from './format'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -335,4 +336,81 @@ export async function hasLandDealPresentation(arsa: string, muteahhit: string) {
 export async function saveLandDealPresentation(input: LandDealPresentationInput) {
   const { error } = await supabase.from('kk_sunumlar').insert(input)
   result(null, error, 'Sunum kaydedilemedi.')
+}
+
+function calendarShowingsQuery(columns: string, start: string, end: string, advisorIds: string[], head = false) {
+  const query = supabase.from('gosterimler').select(columns, head ? { head: true, count: 'exact' } : undefined)
+    .gte('tarih', istanbulMidnight(start)).lt('tarih', istanbulMidnight(end))
+  return advisorIds.length ? query.in('danisman_id', advisorIds) : query
+}
+
+async function calendarRows<T>(fetchPage: (offset: number) => Promise<T[]>) {
+  const items: T[] = []
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await fetchPage(offset)
+    items.push(...page)
+    if (page.length < pageSize) return items
+  }
+}
+
+export async function calendarDay(date: string, advisorIds: string[]) {
+  const end = shiftDay(date, 1)
+  const [showings, presentations] = await Promise.all([
+    calendarRows(async offset => {
+      const { data, error } = await calendarShowingsQuery(
+        'id,tarih,danisman_id,musteri_id,portfoy_id,disaridan_adres,ilgi,sonuc,teklif_tutari,notlar,' +
+        'musteri:musteriler(id,ad_soyad),danisman:profiles!gosterimler_danisman_id_fkey(ad_soyad),' +
+        'portfoy:portfoyler(baslik,mahalle,sahibinden_ilanlar(kapak_yolu))', date, end, advisorIds,
+      ).order('tarih').order('id').range(offset, offset + pageSize - 1).returns<CalendarShowing[]>()
+      return result(data ?? [], error, 'Takvim gösterimleri yüklenemedi.')
+    }),
+    calendarRows(async offset => {
+      // Sunum tarihi saat içermeyen bir SQL date alanıdır.
+      const query = supabase.rpc('kk_sunumlar_ofis', {})
+        .select('id,mahalle,ada,parsel,muteahhit_adi,danisman_adi,sonuc').eq('tarih', date)
+      if (advisorIds.length) query.in('danisman_id', advisorIds)
+      const { data, error } = await query.order('created_at').order('id')
+        .range(offset, offset + pageSize - 1)
+      if (error || !Array.isArray(data)) throw new Error('Takvim sunumları yüklenemedi.')
+      return data as CalendarPresentation[]
+    }),
+  ])
+  return { showings, presentations }
+}
+
+export async function calendarCounts(start: string, end: string, advisorIds: string[], includeAdvisors: boolean) {
+  const columns = includeAdvisors
+    ? 'tarih,danisman_id,danisman:profiles!gosterimler_danisman_id_fkey(ad_soyad)'
+    : 'tarih'
+  const rows = await calendarRows(async offset => {
+    const { data, error } = await calendarShowingsQuery(columns, start, end, advisorIds)
+      .order('tarih').order('id').range(offset, offset + pageSize - 1)
+      .returns<({ tarih: string } & Partial<Pick<CalendarShowing, 'danisman_id' | 'danisman'>>)[]>()
+    return result(data ?? [], error, 'Takvim gösterim sayıları yüklenemedi.')
+  })
+  const counts = new Map<string, CalendarDayCount>()
+  for (const row of rows) {
+    const date = istanbulDay(new Date(row.tarih))
+    const entry = counts.get(date) ?? { count: 0, advisors: [] }
+    entry.count++
+    const advisorId = row.danisman_id
+    if (advisorId && !entry.advisors.some(advisor => advisor.id === advisorId)) {
+      entry.advisors.push({ id: advisorId, name: row.danisman?.ad_soyad ?? 'Danışman' })
+    }
+    counts.set(date, entry)
+  }
+  return counts
+}
+
+export async function calendarRecentCounts(today: string) {
+  const yesterday = shiftDay(today, -1)
+  const [previous, current] = await Promise.all([
+    calendarShowingsQuery('id', yesterday, today, [], true),
+    calendarShowingsQuery('id', today, shiftDay(today, 1), [], true),
+  ])
+  const message = 'Takvim özeti yüklenemedi.'
+  return {
+    yesterday: requiredRow(previous.count, previous.error, message),
+    today: requiredRow(current.count, current.error, message),
+  }
 }
