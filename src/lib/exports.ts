@@ -1,4 +1,4 @@
-import { advisors, checkBrokerAccess, exportRecords } from './api'
+import { advisors, advisorSaleExportRows, checkBrokerAccess, exportRecords } from './api'
 import {
   categories, customerOperations, customerStatuses, interests, listingTitle, localDateTime, outcomes,
   phoneMask, presentationOutcomes, propertyOperations, propertyStatuses, saleFinancialLabels, saleOperations, saleStatuses, sources,
@@ -118,6 +118,20 @@ export async function getExportSheets(kinds: ExportKind[]): Promise<ExportSheet[
     }
   }
   return Promise.all(kinds.map(sheet))
+}
+
+export async function getAdvisorSaleExport(): Promise<ExportSheet> {
+  const rows = await advisorSaleExportRows()
+  return {
+    name: 'Satış ve kiralama',
+    file: 'Satis_ve_Kiralama',
+    headers: ['Portföy', 'Alıcı / kiracı', 'İşlem tipi', 'Tutar (TL)', 'Kazancınız (TL)', 'Durum', 'Tamamlanma tarihi'],
+    rows: rows.map(row => [
+      listingTitle(row.portfoy_baslik), row.musteri_adi, saleOperations[row.islem_tipi], row.tutar, row.danisman_hakedis,
+      row.islem_tipi === 'kiralama' && row.durum === 'tapu_bekleniyor' ? 'Sözleşme bekleniyor' : saleStatuses[row.durum],
+      date(row.tamamlanma_tarihi),
+    ]),
+  }
 }
 
 function csvCell(value: ExportCell) {

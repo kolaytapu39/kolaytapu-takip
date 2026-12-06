@@ -267,7 +267,12 @@ export interface SaleCorrection {
   gerekce: string
 }
 
-export interface EarningsMonth extends SaleCommissions {
+export interface EarningsMonth {
+  toplam_komisyon: number | null
+  ofis_payi: number | null
+  danisman_hakedis: number
+  satis_hakedis: number
+  kiralama_hakedis: number
   ay: string
   satis_adedi: number
 }
@@ -284,6 +289,27 @@ export interface Sale extends SaleInput, SaleCommissions {
   tamamlanma_tarihi: string | null
   portfoy: PropertyWithListing | null
   musteri: Pick<Customer, 'id' | 'ad_soyad'> | null
+}
+
+export type AdvisorSaleRow = Pick<Sale, 'id' | 'portfoy_id' | 'islem_tipi' | 'tutar' | 'durum' |
+  'kapora_tarihi' | 'tapu_tarihi' | 'tamamlanma_tarihi' | 'created_at' | 'notlar'> & {
+  portfoy_baslik: string
+  kapak_yolu: string | null
+  musteri_id: string | null
+  musteri_adi: string | null
+  danisman_hakedis: number | null
+  duzeltildi: boolean
+}
+
+export type AdvisorSale = AdvisorSaleRow & {
+  portfoy: PropertyWithListing | null
+  musteri: Sale['musteri']
+}
+
+export type VisibleSale = Sale | AdvisorSale
+
+export type VisibleSaleCorrection = Pick<SaleCorrection, 'id' | 'created_at' | 'eski_deger' | 'yeni_deger' | 'gerekce'> & {
+  alan: SaleFinancialField | 'danisman_hakedis'
 }
 
 export interface DayRange {

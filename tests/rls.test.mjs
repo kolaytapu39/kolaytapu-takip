@@ -82,13 +82,18 @@ test('danışman kendi hatasını ekler, başka kullanıcı adına yazamaz veya 
 })
 
 test('anon uygulama tablolarını, satış view’ını ve ofis RPC’lerini okuyamaz', async () => {
-  const tables = ['profiles', 'portfoyler', 'musteriler', 'gosterimler', 'satislar', 'satis_komisyonlari', 'satis_duzeltmeleri',
+  const tables = ['profiles', 'portfoyler', 'musteriler', 'gosterimler', 'satislar', 'satis_komisyonlari', 'satis_duzeltmeleri', 'satis_hakedis_duzeltmeleri',
     'sahibinden_ilanlar', 'sahibinden_danisman_eslesme', 'kk_arsalar', 'kk_muteahhitler', 'kk_sunumlar',
     'whatsapp_sablonlari', 'hata_kayitlari', 'gorevler']
   for (const table of tables) {
     const { error } = await anon.from(table).select('id').limit(1)
     assert.equal(error?.code, '42501', table)
   }
+  for (const [rpc, args] of [
+    ['danisman_satislarim'], ['kazanc_ozeti'], ['broker_varsayilan_payi'],
+    ['satis_duzeltme_gecmisim', { p_satis: randomUUID() }],
+    ['danisman_satis_kaydet', { p_satis: null, p_degerler: {} }],
+  ]) assert.equal((await anon.rpc(rpc, args)).error?.code, '42501', rpc)
   assert.ok((await anon.rpc('ofis_gosterimleri')).error)
   assert.ok((await anon.rpc('aktif_whatsapp_sablonlari')).error)
   assert.equal((await anon.from('hata_kayitlari').insert({ sayfa: '/', mesaj: 'Anonim' })).error?.code, '42501')
@@ -209,36 +214,52 @@ test('arsa ofis RPC’si işlem alanlarını döndürür ve başka danışmanın
   }
 })
 
-test('satış onayı ve düzeltme yalnız broker tarafından ve gerekçeyle yapılır', async () => {
+test('satış ve kiralama hakedişleri danışmana özel, onay ve düzeltme brokera ait', async () => {
   const portfolio = success(await broker.from('portfoyler').insert({
     baslik: 'RLS Satış Onayı', kategori: 'arsa', islem_tipi: 'satilik',
   }).select('id').single()).id
   const sales = account => account.from('satislar')
   const corrections = account => account.from('satis_duzeltmeleri')
   const input = { portfoy_id: portfolio, musteri_id: customerB, islem_tipi: 'satis', tutar: 1000, alici_komisyon: 100 }
+  const editable = { portfoy_id: portfolio, musteri_id: customerB, islem_tipi: 'satis', tutar: 1000, durum: 'kapora' }
+  const save = (values, id = null) => advisor.rpc('danisman_satis_kaydet', { p_satis: id, p_degerler: values })
+  const ownSales = () => advisor.rpc('danisman_satislarim').eq('portfoy_id', portfolio)
   const setDefault = value => broker.from('profiles').update({ varsayilan_danisman_payi_yuzde: value }).eq('id', advisorB)
   try {
-    assert.equal((await sales(advisor).insert({ ...input, durum: 'tamamlandi' })).error?.code, '42501')
-    const zero = success(await sales(advisor).insert({ ...input, danisman_payi_yuzde: 90 })
-      .select('danisman_payi_yuzde').single())
-    assert.equal(zero.danisman_payi_yuzde, 0)
+    assert.equal((await sales(advisor).insert(input)).error?.code, '42501')
+    assert.equal((await save({ ...editable, durum: 'tamamlandi' })).error?.code, '42501')
+    assert.equal((await save({ ...editable, musteri_id: customerA })).error?.code, '42501')
+    assert.equal((await save({ ...editable, danisman_payi_yuzde: 90 })).error?.code, '22023')
+    assert.equal((await advisor.from('profiles').select('varsayilan_danisman_payi_yuzde').eq('id', advisorB)).error?.code, '42501')
+    assert.equal(success(await advisor.rpc('broker_varsayilan_payi')), null)
 
     success(await setDefault(25))
-    const sale = success(await sales(advisor).insert({ ...input, danisman_payi_yuzde: 90 })
-      .select('id,danisman_payi_yuzde').single())
-    assert.equal(sale.danisman_payi_yuzde, 25)
-    assert.equal((await sales(advisor).update({ danisman_payi_yuzde: 80 }).eq('id', sale.id)).error?.code, '42501')
-    assert.equal((await sales(advisor).update({ durum: 'tamamlandi' }).eq('id', sale.id)).error?.code, '42501')
+    const sale = { id: success(await save({ ...editable, alici_komisyon: 100 })) }
+    const rental = success(await save({ ...editable, islem_tipi: 'kiralama', satici_komisyon: 200 }))
+    assert.deepEqual(success(await sales(broker).select('danisman_payi_yuzde').eq('id', sale.id).single()), { danisman_payi_yuzde: 25 })
+    assert.deepEqual(success(await sales(advisor).select('danisman_payi_yuzde,alici_komisyon,satici_komisyon').eq('id', sale.id)), [])
+    assert.deepEqual(success(await advisor.from('satis_komisyonlari').select('toplam_komisyon,ofis_payi,danisman_payi_yuzde').eq('id', sale.id)), [])
+    assert.equal((await save({ ...editable, danisman_payi_yuzde: 80 }, sale.id)).error?.code, '22023')
+    assert.equal((await save({ ...editable, alici_komisyon: 80 }, sale.id)).error?.code, '22023')
+    assert.equal(success(await save({ ...editable, durum: 'tapu_bekleniyor', notlar: 'Bekleyen işlem güncellendi' }, sale.id)), sale.id)
+    assert.equal((await save({ ...editable, durum: 'tamamlandi' }, sale.id)).error?.code, '42501')
+    assert.ok(success(await ownSales()).every(row => row.danisman_hakedis === null))
     const approval = { p_satis: sale.id, p_degerler: { danisman_payi_yuzde: 50 } }
     const correction = { p_satis: sale.id, p_degerler: { tutar: 2000, alici_komisyon: 300 }, p_gerekce: 'Komisyon mutabakatı' }
     assert.equal((await advisor.rpc('satis_onayla', approval)).error?.code, '42501')
     assert.equal((await advisor.rpc('satis_duzelt', correction)).error?.code, '42501')
-    assert.equal(success(await advisor.rpc('kazanc_ozeti')).find(row => row.ay === null).beklenen, 25)
+    const pending = success(await advisor.rpc('kazanc_ozeti')).find(row => row.ay === null)
+    assert.equal(pending.beklenen, 0)
+    assert.equal(pending.toplam_komisyon, null)
+    assert.equal(pending.ofis_payi, null)
+    assert.equal(success(await broker.rpc('kazanc_ozeti', { p_danisman: advisorB })).find(row => row.ay === null).beklenen, 75)
 
     assert.equal(success(await broker.rpc('satis_onayla', approval)), sale.id)
     const completed = success(await sales(broker).select('tamamlanma_tarihi').eq('id', sale.id).single())
     assert.ok(completed.tamamlanma_tarihi)
-    assert.deepEqual(success(await sales(advisor).update({ tutar: 2000 }).eq('id', sale.id).select('id')), [])
+    assert.equal((await save({ ...editable, tutar: 2000 }, sale.id)).error?.code, '42501')
+    assert.equal(success(await broker.rpc('satis_onayla', { p_satis: rental, p_degerler: {} })), rental)
+    assert.equal(success(await broker.from('portfoyler').select('durum').eq('id', portfolio).single()).durum, 'kiralandi')
     assert.equal((await sales(broker).update({ tutar: 2000 }).eq('id', sale.id)).error?.code, '42501')
     assert.equal((await sales(broker).update({ durum: 'kapora' }).eq('id', sale.id)).error?.code, '42501')
     assert.equal((await broker.rpc('satis_duzelt', { ...correction, p_gerekce: '   ' })).error?.code, '22023')
@@ -250,9 +271,22 @@ test('satış onayı ve düzeltme yalnız broker tarafından ve gerekçeyle yap�
       ...input, musteri_id: customerA, danisman_id: advisorA, danisman_payi_yuzde: 100, durum: 'tamamlandi',
     }).select('id').single())
     success(await broker.rpc('satis_duzelt', { ...correction, p_satis: otherSale.id }))
-    const history = success(await corrections(advisor).select('alan,eski_deger,yeni_deger,gerekce').order('alan'))
+    assert.deepEqual(success(await corrections(advisor).select('*').eq('satis_id', sale.id)), [])
+    assert.deepEqual(success(await advisor.rpc('satis_duzeltme_gecmisim', { p_satis: otherSale.id })), [])
+    assert.ok((await save(editable, otherSale.id)).error)
+    const rows = success(await ownSales())
+    assert.equal(rows.length, 2)
+    assert.ok(rows.every(row => ['alici_komisyon', 'satici_komisyon', 'toplam_komisyon', 'ofis_payi', 'danisman_payi_yuzde']
+      .every(field => !(field in row))))
+    assert.ok(!rows.some(row => row.id === otherSale.id))
+    assert.equal(rows.find(row => row.id === sale.id).danisman_hakedis, 150)
+    assert.equal(rows.find(row => row.id === sale.id).notlar, 'Bekleyen işlem güncellendi')
+    assert.equal(rows.find(row => row.id === sale.id).duzeltildi, true)
+    assert.equal(rows.find(row => row.id === rental).danisman_hakedis, 50)
+    const history = success(await advisor.rpc('satis_duzeltme_gecmisim', { p_satis: sale.id })
+      .select('alan,eski_deger,yeni_deger,gerekce').order('alan'))
     assert.deepEqual(history, [
-      { alan: 'alici_komisyon', eski_deger: 100, yeni_deger: 300, gerekce: correction.p_gerekce },
+      { alan: 'danisman_hakedis', eski_deger: 50, yeni_deger: 150, gerekce: correction.p_gerekce },
       { alan: 'tutar', eski_deger: 1000, yeni_deger: 2000, gerekce: correction.p_gerekce },
     ])
     const [audited] = success(await corrections(broker).select('*').eq('satis_id', sale.id).limit(1))
@@ -264,10 +298,15 @@ test('satış onayı ve düzeltme yalnız broker tarafından ve gerekçeyle yap�
     const dateArgs = { p_bas: '2000-01-01', p_bit: '2099-01-01', p_danisman: advisorA }
     const mine = success(await advisor.rpc('kazanc_ozeti', dateArgs)).find(row => row.ay)
     const theirs = success(await broker.rpc('kazanc_ozeti', dateArgs)).find(row => row.ay)
-    assert.equal(mine.satis_adedi, 1)
-    assert.equal(mine.danisman_hakedis, 150)
-    assert.equal(mine.ofis_payi, 150)
+    assert.equal(mine.satis_adedi, 2)
+    assert.equal(mine.danisman_hakedis, 200)
+    assert.equal(mine.satis_hakedis, 150)
+    assert.equal(mine.kiralama_hakedis, 50)
+    assert.equal(mine.ofis_payi, null)
+    assert.equal(mine.toplam_komisyon, null)
     assert.equal(theirs.danisman_hakedis, 300)
+    assert.equal(theirs.toplam_komisyon, 300)
+    assert.equal(theirs.ofis_payi, 0)
   } finally {
     success(await setDefault(null))
     success(await broker.from('portfoyler').delete().eq('id', portfolio))

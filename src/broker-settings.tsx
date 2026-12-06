@@ -1,22 +1,23 @@
 import { useState, type FormEvent } from 'react'
 import { formValues, Notice, Select, useQuery, useSave } from './components'
 import * as api from './lib/api'
-import { csvBlob, exportNames, getExportSheets, type ExportKind } from './lib/exports'
+import { csvBlob, exportNames, getAdvisorSaleExport, getExportSheets, type ExportKind } from './lib/exports'
 import { day } from './lib/format'
 import type { Profile } from './types'
 
 const kinds = Object.keys(exportNames) as ExportKind[]
 
-export function ExcelExport() {
+export function ExcelExport({ broker }: { broker: boolean }) {
   const save = useSave()
   const [ready, setReady] = useState('')
   function download(kind?: ExportKind) {
     setReady('')
     void save.run(async () => {
       try {
-        const sheets = await getExportSheets(kind ? [kind] : kinds)
+        const sheets = broker ? await getExportSheets(kind ? [kind] : kinds) : [await getAdvisorSaleExport()]
         const today = day()
-        const filename = kind ? `KolayTapu_${sheets[0].file}_${today}.csv` : `KolayTapu_Hepsi_${today}.xlsx`
+        const file = broker && !kind ? 'Hepsi' : sheets[0].file
+        const filename = `KolayTapu_${file}_${today}.${kind ? 'csv' : 'xlsx'}`
         const blob = kind ? csvBlob(sheets[0]) : await workbook(sheets)
         const url = URL.createObjectURL(blob)
         const link = document.createElement('a')
@@ -34,10 +35,10 @@ export function ExcelExport() {
   }
 
   return <section className="panel form"><h2>Excel'e aktar</h2>
-    <div className="fields">{kinds.map(kind => <button className="secondary" key={kind} type="button" onClick={() => download(kind)} disabled={save.busy}>
+    {broker && <div className="fields">{kinds.map(kind => <button className="secondary" key={kind} type="button" onClick={() => download(kind)} disabled={save.busy}>
       {exportNames[kind][0]} · CSV indir
-    </button>)}</div>
-    <button className="secondary" type="button" onClick={() => download()} disabled={save.busy}>Hepsini indir (.xlsx)</button>
+    </button>)}</div>}
+    <button className="secondary" type="button" onClick={() => download()} disabled={save.busy}>{broker ? 'Hepsini indir (.xlsx)' : 'Satış ve kiralamamı indir (.xlsx)'}</button>
     {save.busy && <Notice>Dosya hazırlanıyor…</Notice>}
     {save.error && <Notice error>{save.error}</Notice>}
     {ready && <Notice>{ready} hazırlandı.</Notice>}

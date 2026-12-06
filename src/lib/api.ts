@@ -1,7 +1,7 @@
 import { makeErrorReporter } from './error-reporting'
 import { createClient, type Session } from '@supabase/supabase-js'
 import type { Task, TaskInput } from '../types'
-import type { DayRange, EarningsMonth, ExportRecords, Sale, SaleApprovalValues, SaleCorrection, SaleInput, CalendarDayCount, CalendarPresentation, OfficeShowing, OfficeShowingRow } from '../types'
+import type { AdvisorSale, AdvisorSaleRow, VisibleSale, VisibleSaleCorrection, DayRange, EarningsMonth, ExportRecords, Sale, SaleApprovalValues, SaleCorrection, SaleInput, CalendarDayCount, CalendarPresentation, OfficeShowing, OfficeShowingRow } from '../types'
 import type { LandDealInput, LandDealKind, LandDealPresentation, LandDealPresentationInput, LandDealPrivate, LandDealRecords } from '../types'
 import type { Customer, Filters, OfficeCustomer, Profile, Property, PropertyOwner, PropertyWithListing, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput } from '../types'
 import type { DueCustomer, SystemError, WhatsAppContact, WhatsAppTemplate } from '../types'
@@ -89,9 +89,13 @@ export async function updateProfileName(name: string) {
 }
 
 export async function getProfile(id: string) {
-  const { data, error } = await supabase.from('profiles').select('id,ad_soyad,email,rol,aktif,varsayilan_danisman_payi_yuzde').eq('id', id).single<Profile>()
+  const { data, error } = await supabase.from('profiles').select('id,ad_soyad,email,rol,aktif').eq('id', id).single<Profile>()
   reportError('getProfile', error)
-  return result(data, error, 'Hesap bilgileri yüklenemedi.')
+  const profile = result(data, error, 'Hesap bilgileri yüklenemedi.')
+  if (profile?.rol !== 'broker') return profile
+  const share = await supabase.rpc('broker_varsayilan_payi')
+  reportError('getProfile/broker_varsayilan_payi', share.error)
+  return { ...profile, varsayilan_danisman_payi_yuzde: result(share.data as number | null, share.error) }
 }
 
 export async function advisors() {
@@ -559,27 +563,50 @@ export async function calendarRecentCounts(today: string) {
 
 const saleColumns = `*,portfoy:portfoyler(${propertyColumns}),musteri:musteriler(id,ad_soyad)`
 
-export async function sales(filters: { status?: string; advisor?: string; start?: string; end?: string; pending?: boolean; completed?: DayRange }, offset: number) {
-  const query = supabase.from('satis_komisyonlari').select(saleColumns)
+const advisorSaleColumns = 'id,portfoy_id,portfoy_baslik,kapak_yolu,musteri_id,musteri_adi,islem_tipi,tutar,durum,kapora_tarihi,tapu_tarihi,tamamlanma_tarihi,created_at,danisman_hakedis,notlar,duzeltildi'
+
+function advisorSalesQuery() {
+  return supabase.rpc('danisman_satislarim').select(advisorSaleColumns)
+}
+
+function advisorSale(row: AdvisorSaleRow, portfoy: PropertyWithListing | null = null): AdvisorSale {
+  return { ...row, portfoy,
+    musteri: row.musteri_id && row.musteri_adi !== null ? { id: row.musteri_id, ad_soyad: row.musteri_adi } : null,
+  }
+}
+
+export async function sales(filters: { status?: string; advisor?: string; start?: string; end?: string; pending?: boolean; completed?: DayRange }, offset: number, broker: boolean) {
+  const query = broker ? supabase.from('satis_komisyonlari').select(saleColumns) : advisorSalesQuery()
   if (filters.status) query.eq('durum', filters.status)
   if (filters.pending) query.in('durum', pendingSaleStatuses)
   if (filters.completed) query.eq('durum', 'tamamlandi')
     .gte('tamamlanma_tarihi', istanbulMidnight(filters.completed.start))
     .lt('tamamlanma_tarihi', istanbulMidnight(filters.completed.end))
-  if (filters.advisor) query.eq('danisman_id', filters.advisor)
+  if (broker && filters.advisor) query.eq('danisman_id', filters.advisor)
   if (filters.start) query.gte('created_at', istanbulMidnight(filters.start))
   if (filters.end) query.lt('created_at', istanbulMidnight(shiftDay(filters.end, 1)))
   const { data, error } = await query.order('created_at', { ascending: false }).order('id')
-    .range(offset, offset + pageSize - 1).returns<Sale[]>()
+    .range(offset, offset + pageSize - 1)
   reportError('sales', error)
-  const items = result(data ?? [], error, 'Satışlar yüklenemedi.')
+  const rows = result(Array.isArray(data) ? data as (Sale | AdvisorSaleRow)[] : [], error, 'İşlemler yüklenemedi.')
+  const items = rows.map(row => 'portfoy_baslik' in row ? advisorSale(row) : row)
   return { items, next: items.length === pageSize ? offset + pageSize : null }
 }
 
-export async function getSale(id: string) {
-  const { data, error } = await supabase.from('satis_komisyonlari').select(saleColumns).eq('id', id).single<Sale>()
-  reportError('getSale', error)
-  return requiredRow(data, error, 'Satış bulunamadı veya erişim izniniz yok.')
+export async function getSale(id: string, broker: boolean): Promise<VisibleSale> {
+  const missing = 'İşlem bulunamadı veya erişim izniniz yok.'
+  if (broker) {
+    const { data, error } = await supabase.from('satis_komisyonlari').select(saleColumns).eq('id', id).single<Sale>()
+    reportError('getSale', error)
+    return requiredRow(data, error, missing)
+  }
+
+  const { data, error } = await advisorSalesQuery().eq('id', id).single<AdvisorSaleRow>()
+  reportError('getSale/danisman_satislarim', error)
+  const row = requiredRow(data, error, missing)
+  const property = await supabase.from('portfoyler').select(propertyColumns).eq('id', row.portfoy_id).maybeSingle<PropertyWithListing>()
+  reportError('getSale/portfoyler', property.error)
+  return advisorSale(row, result(property.data, property.error))
 }
 
 const pendingSaleStatuses = ['kapora', 'tapu_bekleniyor']
@@ -595,7 +622,7 @@ export async function pendingSaleCount() {
 export async function earningsSummary(range: DayRange, advisor?: string) {
   type Row = Omit<EarningsMonth, 'ay'> & { ay: string | null; beklenen: number }
   const { data, error } = await supabase.rpc('kazanc_ozeti', { p_danisman: advisor, p_bas: range.start, p_bit: range.end })
-    .select('ay,satis_adedi,toplam_komisyon,danisman_hakedis,ofis_payi,beklenen').order('ay')
+    .select('ay,satis_adedi,toplam_komisyon,danisman_hakedis,ofis_payi,beklenen,satis_hakedis,kiralama_hakedis').order('ay')
   reportError('earningsSummary', error)
   const rows = result(Array.isArray(data) ? data as Row[] : [], error, 'Kazanç özeti yüklenemedi.')
   return {
@@ -604,8 +631,15 @@ export async function earningsSummary(range: DayRange, advisor?: string) {
   }
 }
 
-export async function saleCorrections(id: string) {
-  return tableRows<SaleCorrection>('satis_duzeltmeleri', correctionColumns, query => query.eq('satis_id', id))
+export async function saleCorrections(id: string, broker: boolean): Promise<VisibleSaleCorrection[]> {
+  if (broker) return tableRows<SaleCorrection>('satis_duzeltmeleri', correctionColumns, query => query.eq('satis_id', id))
+  return allPages(async offset => {
+    const { data, error } = await supabase.rpc('satis_duzeltme_gecmisim', { p_satis: id })
+      .select('id,created_at,alan,eski_deger,yeni_deger,gerekce').order('id')
+      .range(offset, offset + pageSize - 1)
+    reportError('saleCorrections/satis_duzeltme_gecmisim', error)
+    return result(Array.isArray(data) ? data as VisibleSaleCorrection[] : [], error, 'Düzeltme geçmişi yüklenemedi.')
+  })
 }
 
 export async function reviewSale(id: string, values: Partial<SaleApprovalValues>, reason?: string) {
@@ -616,12 +650,23 @@ export async function reviewSale(id: string, values: Partial<SaleApprovalValues>
   result(null, error, 'Satış güncellenemedi. Durumu ve girdiğiniz değerleri kontrol edin.')
 }
 
-export async function saveSale(values: Omit<SaleInput, 'danisman_payi_yuzde'> & Partial<Pick<SaleInput, 'danisman_payi_yuzde'>>, id?: string) {
+type SaleWrite = Omit<SaleInput, 'danisman_payi_yuzde' | 'alici_komisyon' | 'satici_komisyon'> &
+  Partial<Pick<SaleInput, 'danisman_payi_yuzde' | 'alici_komisyon' | 'satici_komisyon'>>
+
+export async function saveSale(values: SaleWrite, broker: boolean, id?: string) {
+  const message = 'İşlem kaydedilemedi. Durumu, seçili müşteriyi ve erişim izninizi kontrol edin.'
+  if (!broker) {
+    const { danisman_id: advisorId, ...fields } = values
+    if (!advisorId) throw new Error(message)
+    const { data, error } = await supabase.rpc('danisman_satis_kaydet', { p_satis: id ?? null, p_degerler: fields })
+    reportError('saveSale/danisman_satis_kaydet', error)
+    return { id: requiredRow(data as string | null, error, message) }
+  }
   const table = supabase.from('satislar')
   const query = id ? table.update(values).eq('id', id) : table.insert(values)
   const { data, error } = await query.select('id').single<{ id: string }>()
   reportError('saveSale', error)
-  return requiredRow(data, error, 'Satış kaydedilemedi. Durumu, seçili müşteriyi ve erişim izninizi kontrol edin.')
+  return requiredRow(data, error, message)
 }
 
 interface RowFilters {
@@ -641,11 +686,27 @@ async function tableRows<T>(table: string, columns: string, filters: (query: Row
   })
 }
 
-export function completedSales(range: DayRange, advisor?: string) {
-  return tableRows<Pick<Sale, 'danisman_id' | 'tutar' | 'toplam_komisyon' | 'danisman_hakedis' | 'ofis_payi'>>(
-    'satis_komisyonlari', 'id,danisman_id,tutar,toplam_komisyon,danisman_hakedis,ofis_payi', query => {
-      query.gte('tamamlanma_tarihi', istanbulMidnight(range.start)).lt('tamamlanma_tarihi', istanbulMidnight(range.end))
-      if (advisor) query.eq('danisman_id', advisor)
+type CompletedSale = Pick<Sale, 'danisman_id' | 'islem_tipi' | 'tutar' | 'danisman_hakedis'> &
+  Partial<Pick<Sale, 'toplam_komisyon' | 'ofis_payi'>>
+
+export function completedSales(range: DayRange, ownAdvisor?: string): Promise<CompletedSale[]> {
+  const start = istanbulMidnight(range.start)
+  const end = istanbulMidnight(range.end)
+  if (ownAdvisor) {
+    return allPages(async offset => {
+      const { data, error } = await supabase.rpc('danisman_satislarim')
+        .select('id,islem_tipi,tutar,danisman_hakedis,tamamlanma_tarihi')
+        .gte('tamamlanma_tarihi', start).lt('tamamlanma_tarihi', end).order('id')
+        .range(offset, offset + pageSize - 1)
+      reportError('completedSales/danisman_satislarim', error)
+      type Row = Omit<CompletedSale, 'danisman_id'>
+      const rows = result(Array.isArray(data) ? data as Row[] : [], error, 'Tamamlanan işlemler yüklenemedi.')
+      return rows.map(row => ({ ...row, danisman_id: ownAdvisor }))
+    })
+  }
+  return tableRows<CompletedSale>(
+    'satis_komisyonlari', 'id,danisman_id,islem_tipi,tutar,toplam_komisyon,danisman_hakedis,ofis_payi', query => {
+      query.gte('tamamlanma_tarihi', start).lt('tamamlanma_tarihi', end)
     },
   )
 }
@@ -697,6 +758,14 @@ export async function checkBrokerAccess() {
   const { data, error } = await supabase.rpc('is_broker')
   reportError('checkBrokerAccess/is_broker', error)
   if (error || data !== true) throw new Error('Bu işlem yalnızca broker hesabıyla yapılabilir.')
+}
+
+export function advisorSaleExportRows() {
+  return allPages(async offset => {
+    const { data, error } = await advisorSalesQuery().order('id').range(offset, offset + pageSize - 1)
+    reportError('advisorSaleExportRows', error)
+    return result(Array.isArray(data) ? data as AdvisorSaleRow[] : [], error, 'İşlemler dışa aktarılamadı.')
+  })
 }
 
 export const exportRecords = {
