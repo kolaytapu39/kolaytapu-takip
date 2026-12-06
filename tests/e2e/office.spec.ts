@@ -39,7 +39,7 @@ test('danışman ilk şifresini değiştirir, takip, gösterim, takvim ve satı�
   await page.getByRole('button', { name: 'Kapat', exact: true }).click()
 
   await page.getByRole('link', { name: 'Gösterim+' }).click()
-  await page.getByRole('button', { name: 'Ofis dışı ev', exact: true }).click()
+  await page.getByRole('radio', { name: 'Ofis dışı ev', exact: true }).check()
   await page.getByLabel('Ofis dışı adres').fill('Takvim Test Adresi')
   await page.getByRole('button', { name: /Aranacak Müşteri/ }).click()
   const date = (await page.getByLabel('Gösterim tarihi ve saati (Türkiye)').inputValue()).slice(0, 10)
