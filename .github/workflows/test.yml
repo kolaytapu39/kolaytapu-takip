@@ -1,0 +1,50 @@
+name: Testler
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Üretim bağımlılıklarını denetle
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+      - run: npm run lint
+      - run: npm test
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.72.7
+      - name: Yerel Supabase ve test verilerini başlat
+        run: |
+          supabase start -x studio,postgres-meta,imgproxy,logflare,vector,edge-runtime
+          supabase db reset --local
+          set -a
+          source <(supabase status -o env)
+          set +a
+          {
+            echo "VITE_SUPABASE_URL=$API_URL"
+            echo "VITE_SUPABASE_ANON_KEY=$ANON_KEY"
+          } >> "$GITHUB_ENV"
+      - run: npm run test:rls
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-test-results
+          path: test-results/
+          if-no-files-found: ignore

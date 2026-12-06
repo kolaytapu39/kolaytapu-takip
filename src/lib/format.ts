@@ -41,19 +41,34 @@ export const money = (value: number) => currency.format(value)
 export const searchable = (value: string) => value.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ı', 'i').trim()
 
 export function phoneDigits(value: string) {
-  return value.replace(/\D/g, '').replace(/^(0|90(?=5|$))/, '')
+  const digits = value.replace(/\D/g, '')
+  if (value.trimStart().startsWith('+')) {
+    return /^905\d{9}$/.test(digits) ? digits.slice(2) : '+' + digits
+  }
+  return digits.replace(/^(0|90(?=5|$))/, '')
 }
 
 export function phoneMask(value: string) {
-  const digits = phoneDigits(value).slice(0, 10)
-  const groups = [digits.slice(0, 3), digits.slice(3, 6), digits.slice(6, 8), digits.slice(8, 10)].filter(Boolean)
+  if (value.trimStart().startsWith('+')) return '+' + value.replace(/\D/g, '')
+  const digits = phoneDigits(value)
+  const groups = [digits.slice(0, 3), digits.slice(3, 6), digits.slice(6, 8), digits.slice(8)].filter(Boolean)
   return groups.length ? ['0', ...groups].join(' ') : value.replace(/\D/g, '').slice(0, 1)
 }
 
 export function requiredPhone(value: string) {
-  const digits = phoneDigits(value)
-  if (!/^5\d{9}$/.test(digits)) throw new Error('Telefonu 05XX XXX XX XX biçiminde girin.')
-  return digits
+  const phone = phoneDigits(value)
+  if (!/^(5\d{9}|\+[1-9]\d{7,14})$/.test(phone)) {
+    throw new Error('Telefonu 05XX XXX XX XX veya + ile başlayan uluslararası biçimde girin.')
+  }
+  return phone
+}
+
+export function phoneLinkNumber(phone: string) {
+  return phone.startsWith('+') ? phone : '+90' + phone
+}
+
+export function whatsappNumber(phone: string) {
+  return phoneLinkNumber(phone).slice(1)
 }
 
 export const categories = { konut: 'Konut', ticari: 'Ticari', arsa: 'Arsa', tarla: 'Tarla' }
@@ -84,4 +99,10 @@ export function monthRange(date = day(), offset = 0) {
 
 export function daysBetween(start: string, end: string) {
   return (Date.parse(end) - Date.parse(start)) / 86_400_000
+}
+
+export function weekRange(date: string, offset = 0) {
+  const weekday = new Date(date + 'T00:00:00Z').getUTCDay()
+  const start = shiftDay(date, 7 * offset - (weekday + 6) % 7)
+  return { start, end: shiftDay(start, 7) }
 }

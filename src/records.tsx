@@ -192,7 +192,7 @@ function CustomerRecord({ id, edit, profile }: { id: string; edit: boolean; prof
     <Heading title={row.ad_soyad}><Link className="secondary" to={'/musteriler/' + id + '/duzenle'}>Düzenle</Link></Heading>
     <section className="panel">
       <div className="actions">
-        <a className="primary" href={'tel:+90' + row.telefon}>Ara</a>
+        <a className="primary" href={'tel:' + phoneLinkNumber(row.telefon)}>Ara</a>
         <WhatsAppButton contact={row} advisorName={profile.ad_soyad} />
       </div>
       <Details entries={[

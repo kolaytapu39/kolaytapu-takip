@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import { env } from 'node:process'
+import { URL } from 'node:url'
+import { randomUUID } from 'node:crypto'
+import { before, test } from 'node:test'
+import { createClient } from '@supabase/supabase-js'
+
+const url = new URL(env.VITE_SUPABASE_URL ?? 'http://127.0.0.1:54321')
+assert.ok(['127.0.0.1', 'localhost'].includes(url.hostname), 'RLS testleri yalnız yerel Supabase üzerinde çalışır')
+assert.ok(env.VITE_SUPABASE_ANON_KEY, 'Yerel Supabase anon anahtarı gerekli')
+const client = () => createClient(url.href, env.VITE_SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+const anon = client()
+const advisor = client()
+const broker = client()
+const advisorB = '00000000-0000-4000-8000-000000000003'
+const customerB = '00000000-0000-4000-8000-000000000012'
+const property = '00000000-0000-4000-8000-000000000021'
+
+function success(response) {
+  assert.ifError(response.error)
+  return response.data
+}
+
+before(async () => {
+  for (const [account, email] of [[advisor, 'danisman-b@example.test'], [broker, 'broker@example.test']]) {
+    success(await account.auth.signInWithPassword({ email, password: 'Yerel-Test-2026!' }))
+  }
+})
+
+test('danışman başka danışmanın telefon ve notlarını okuyamaz', async () => {
+  const columns = 'id,telefon,notlar'
+  const customerA = '00000000-0000-4000-8000-000000000011'
+  assert.equal(success(await broker.from('musteriler').select(columns).eq('id', customerA)).length, 1)
+  assert.equal(success(await advisor.from('musteriler').select(columns).eq('id', customerB)).length, 1)
+  assert.deepEqual(success(await advisor.from('musteriler').select(columns).eq('id', customerA)), [])
+  const rows = success(await advisor.rpc('ofis_musterileri'))
+  assert.ok(rows.some(row => row.id === customerA))
+  assert.ok(rows.every(row => !('telefon' in row) && !('notlar' in row)))
+})
+
+test('mal sahibi sütunları ofis portföyünden okunamaz', async () => {
+  // Testin mal sahibi olan portföyü danışman B’ye aittir, bu kontrolü danışman A yapar.
+  const other = client()
+  success(await other.auth.signInWithPassword({ email: 'danisman-a@example.test', password: 'Yerel-Test-2026!' }))
+  assert.equal(success(await other.from('portfoyler').select('id').eq('id', property)).length, 1)
+  assert.equal((await other.from('portfoyler').select('mal_sahibi_ad,mal_sahibi_tel').eq('id', property)).error?.code, '42501')
+  assert.deepEqual(success(await other.rpc('portfoy_mal_sahibi', { portfoy: property })), [])
+  assert.equal(success(await broker.rpc('portfoy_mal_sahibi', { portfoy: property }))[0].mal_sahibi_tel, '+4915112345678')
+})
+
+test('danışman kendi profil rolünü yükseltemez', async () => {
+  const response = await advisor.from('profiles').update({ rol: 'broker' }).eq('id', advisorB).select('id')
+  if (response.error) assert.equal(response.error.code, '42501')
+  else assert.deepEqual(response.data, [])
+  assert.equal(success(await advisor.from('profiles').select('rol').eq('id', advisorB).single()).rol, 'danisman')
+  assert.equal(success(await advisor.rpc('is_broker')), false)
+})
+
+test('danışmanın şablon tablosuna erişimi yoktur', async () => {
+  assert.ok(success(await broker.from('whatsapp_sablonlari').select('id')).length > 0)
+  assert.deepEqual(success(await advisor.from('whatsapp_sablonlari').select('id,metin')), [])
+  assert.equal((await advisor.from('whatsapp_sablonlari').insert({ baslik: 'Test', metin: 'Test' })).error?.code, '42501')
+  const active = success(await advisor.rpc('aktif_whatsapp_sablonlari'))
+  assert.ok(active.length > 0 && active.every(row => row.aktif && !('created_by' in row)))
+})
+
+test('danışman kendi hatasını ekler, başka kullanıcı adına yazamaz veya kayıt okuyamaz', async () => {
+  const record = { sayfa: '/rls-test', mesaj: randomUUID() }
+  const brokerId = '00000000-0000-4000-8000-000000000001'
+  assert.equal((await advisor.from('hata_kayitlari').insert({ ...record, kullanici_id: brokerId })).error?.code, '42501')
+  assert.equal((await advisor.from('hata_kayitlari').insert({ ...record, mesaj: 'x'.repeat(1001) })).error?.code, '23514')
+  success(await advisor.from('hata_kayitlari').insert(record))
+  try {
+    assert.deepEqual(success(await advisor.from('hata_kayitlari').select('id').eq('mesaj', record.mesaj)), [])
+    assert.deepEqual(success(await advisor.from('hata_kayitlari').delete().eq('mesaj', record.mesaj).select('id')), [])
+    const stored = success(await broker.from('hata_kayitlari').select('id,kullanici_id').eq('mesaj', record.mesaj).single())
+    assert.equal(stored.kullanici_id, advisorB)
+  } finally {
+    assert.equal(success(await broker.from('hata_kayitlari').delete().eq('mesaj', record.mesaj).select('id')).length, 1)
+  }
+})
+
+test('anon uygulama tablolarını, satış view’ını ve ofis RPC’lerini okuyamaz', async () => {
+  const tables = ['profiles', 'portfoyler', 'musteriler', 'gosterimler', 'satislar', 'satis_komisyonlari',
+    'sahibinden_ilanlar', 'sahibinden_danisman_eslesme', 'kk_arsalar', 'kk_muteahhitler', 'kk_sunumlar',
+    'whatsapp_sablonlari', 'hata_kayitlari']
+  for (const table of tables) {
+    const { error } = await anon.from(table).select('id').limit(1)
+    assert.equal(error?.code, '42501', table)
+  }
+  assert.ok((await anon.rpc('ofis_gosterimleri')).error)
+  assert.ok((await anon.rpc('aktif_whatsapp_sablonlari')).error)
+  assert.equal((await anon.from('hata_kayitlari').insert({ sayfa: '/', mesaj: 'Anonim' })).error?.code, '42501')
+})
+
+test('ofis geçmişi 2000 satırdan sonra sayfalanır', async () => {
+  const response = await advisor.rpc('ofis_gosterimleri', {
+    p_bas: '2020-01-01T00:00:00Z', p_bit: '2020-01-02T00:00:00Z',
+  }, { count: 'exact' }).select('id,tarih').order('tarih', { ascending: false }).order('id').range(2000, 2049)
+  assert.equal(success(response).length, 1)
+  assert.equal(response.count, 2001)
+})
+
+test('telefon çakışması yabancı biçimde ve +90 biçiminde bulunur', async () => {
+  assert.equal(success(await advisor.rpc('musteri_telefon_kontrol', { tel: '+90 (555) 000 00 11' })), 'Danışman A')
+  assert.equal(success(await broker.rpc('musteri_telefon_kontrol', { tel: '+44 (7700) 900012' })), 'Danışman B')
+})

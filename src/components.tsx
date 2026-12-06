@@ -23,8 +23,8 @@ export function Field({ label, ...props }: React.InputHTMLAttributes<HTMLInputEl
 
 export function PhoneField({ initial = '', required = false, label = 'Telefon' }: { initial?: string; required?: boolean; label?: string }) {
   const [value, setValue] = useState(phoneMask(initial))
-  return <Field label={label} name="telefon" type="tel" inputMode="tel" autoComplete="tel-national" value={value}
-    required={required} placeholder="0 5XX XXX XX XX" onChange={event => setValue(phoneMask(event.target.value))} />
+  return <Field label={label} name="telefon" type="tel" inputMode="tel" autoComplete="tel" value={value}
+    required={required} placeholder="05XX XXX XX XX veya +ülke kodu" onChange={event => setValue(phoneMask(event.target.value))} />
 }
 
 export function useQuery<T>(get: () => Promise<T>) {

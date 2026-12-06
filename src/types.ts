@@ -293,9 +293,6 @@ export interface WhatsAppTemplate {
   metin: string
   sira: number
   aktif: boolean
-  created_at: string
-  updated_at: string
-  created_by: string | null
 }
 
 export type WhatsAppContact = Pick<Customer, 'ad_soyad' | 'telefon'> & {
@@ -305,4 +302,15 @@ export type WhatsAppContact = Pick<Customer, 'ad_soyad' | 'telefon'> & {
 export type DueCustomer = WhatsAppContact & Pick<Customer, 'id' | 'butce_min' | 'butce_max'> & {
   sonraki_takip: string
   danisman: Pick<Profile, 'ad_soyad'> | null
+}
+
+export type SystemError = {
+  id: string
+  created_at: string
+  kullanici_id: string
+  sayfa: string
+  mesaj: string
+  ayrinti: string | null
+  surum: string | null
+  tarayici: string | null
 }

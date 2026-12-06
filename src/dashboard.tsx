@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import * as api from './lib/api'
 import { Details, errorMessage, Field, Heading, Notice, PagedList, Select, showingPath, useQuery } from './components'
-import { day, daysBetween, displayDate, istanbulDay, listingTitle, money, monthRange, shiftDay } from './lib/format'
+import { day, daysBetween, displayDate, istanbulDay, listingTitle, money, monthRange, shiftDay, weekRange } from './lib/format'
 import { PropertyCover } from './property-card'
 import type { DayRange, PropertyWithListing } from './types'
 
@@ -58,9 +58,7 @@ function ranges(period: Period, today: string, from: string, through: string): [
   if (period === 'month') return [monthRange(today), monthRange(today, -1)]
   if (period === 'lastMonth') return [monthRange(today, -1), monthRange(today, -2)]
   if (period === 'week') {
-    const weekday = new Date(today + 'T12:00:00Z').getUTCDay()
-    const monday = shiftDay(today, -((weekday + 6) % 7))
-    return [{ start: monday, end: shiftDay(monday, 7) }, { start: shiftDay(monday, -7), end: monday }]
+    return [weekRange(today), weekRange(today, -1)]
   }
   if (!from || !through || through < from) return null
   const end = shiftDay(through, 1)
@@ -69,6 +67,7 @@ function ranges(period: Period, today: string, from: string, through: string): [
 
 export function Dashboard() {
   const today = day()
+  const { data: errorCount } = useQuery(api.recentSystemErrorCount)
   const [period, setPeriod] = useState<Period>('week')
   const [from, setFrom] = useState(today)
   const [through, setThrough] = useState(today)
@@ -80,6 +79,10 @@ export function Dashboard() {
 
   return <>
     <Heading title="Pano" />
+    {Boolean(errorCount) && <section className="panel">
+      <h2>Sistem hataları</h2>
+      <p>Son 7 günde {errorCount} hata kaydedildi. <Link to="/ayarlar#sistem-hatalari">Kayıtları aç</Link></p>
+    </section>}
     <div className="filters">
       <Select label="Dönem" options={periods} value={period} onChange={event => setPeriod(event.target.value as Period)} />
       {period === 'custom' && <>

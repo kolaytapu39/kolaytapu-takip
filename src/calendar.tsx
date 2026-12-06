@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { Field, Notice, showingPath, useQuery } from './components'
 import * as api from './lib/api'
-import { day, displayTime, listingTitle, money, outcomes, presentationOutcomes, shiftDay } from './lib/format'
+import { day, displayTime, listingTitle, money, outcomes, presentationOutcomes, shiftDay, weekRange, monthRange } from './lib/format'
 import { PropertyCover } from './property-card'
 import type { CalendarPresentation, OfficeShowing } from './types'
 
@@ -21,16 +21,6 @@ function validDate(value: string | null): value is string {
   return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value
 }
 
-function monday(date: string) {
-  return shiftDay(date, -((dateValue(date).getUTCDay() + 6) % 7))
-}
-
-function shiftMonth(date: string, offset: number) {
-  const month = dateValue(date.slice(0, 7) + '-01')
-  month.setUTCMonth(month.getUTCMonth() + offset)
-  return month.toISOString().slice(0, 10)
-}
-
 export function CalendarPage({ advisorId }: { advisorId: string }) {
   const [params, setParams] = useSearchParams()
   const [selectedAdvisors, setSelectedAdvisors] = useState<string[]>([])
@@ -42,10 +32,10 @@ export function CalendarPage({ advisorId }: { advisorId: string }) {
   const view: View = requestedView === 'hafta' || requestedView === 'ay' ? requestedView : 'gun'
   const advisorIds = selectedAdvisors
   const onlyMine = advisorIds.length === 1 && advisorIds[0] === advisorId
-  const weekStart = monday(date)
-  const monthStart = shiftMonth(date, 0)
+  const weekStart = weekRange(date).start
+  const monthStart = monthRange(date, 0).start
   const start = view === 'hafta' ? weekStart : monthStart
-  const end = view === 'hafta' ? shiftDay(weekStart, 7) : shiftMonth(date, 1)
+  const end = view === 'hafta' ? shiftDay(weekStart, 7) : monthRange(date, 1).start
   const title = view === 'gun' ? fullDate.format(dateValue(date)) : view === 'ay' ? monthLabel.format(dateValue(date))
     : shortDate.formatRange(dateValue(weekStart), dateValue(shiftDay(weekStart, 6)))
 
@@ -59,7 +49,7 @@ export function CalendarPage({ advisorId }: { advisorId: string }) {
   }
 
   function move(offset: number) {
-    navigate(view === 'ay' ? shiftMonth(date, offset) : shiftDay(date, offset * (view === 'hafta' ? 7 : 1)))
+    navigate(view === 'ay' ? monthRange(date, offset).start : shiftDay(date, offset * (view === 'hafta' ? 7 : 1)))
   }
 
   return <div className="calendar" onTouchStart={event => {
@@ -195,8 +185,8 @@ function CalendarGrid({ start, end, selected, today, month, advisorIds, choose }
 }) {
   const { data, error } = useQuery(useCallback(() => api.calendarCounts(start, end, advisorIds, !month), [start, end, advisorIds, month]))
   if (!data) return <Notice error={Boolean(error)}>{error ?? 'Takvim yükleniyor…'}</Notice>
-  const gridStart = monday(start)
-  const lastWeek = monday(shiftDay(end, -1))
+  const gridStart = weekRange(start).start
+  const lastWeek = weekRange(shiftDay(end, -1)).start
   const gridEnd = shiftDay(lastWeek, 7)
   const peak = Math.max(1, ...Array.from(data.values(), entry => entry.count))
   const cells = []
