@@ -333,6 +333,8 @@ export interface ExportSheet {
 }
 
 export interface ExportRecords {
+  expenses: Expense[]
+  recurringExpenses: RecurringExpense[]
   tasks: Task[]
   customers: (Customer & { created_at: string })[]
   showings: Showing[]
@@ -398,3 +400,37 @@ export type SystemError = {
   surum: string | null
   tarayici: string | null
 }
+
+export type ExpenseCategory = 'kira' | 'ilan_platformu' | 'faturalar' | 'personel' |
+  'reklam_tabela' | 'vergi_muhasebe' | 'arac_ulasim' | 'diger'
+
+export interface ExpenseInput {
+  ad: string
+  kategori: ExpenseCategory
+  tutar: number
+  tarih: string
+  notlar: string | null
+}
+
+export interface Expense extends ExpenseInput {
+  id: string
+  ay: string
+  tahmini: boolean
+  odendi: boolean
+  odeme_tarihi: string | null
+  kalem_id: string | null
+}
+
+export interface RecurringExpenseInput {
+  degisken_tutar: boolean
+  odeme_gunu: number
+  bitis_ayi: string | null
+}
+
+export interface RecurringExpense extends RecurringExpenseInput, Omit<ExpenseInput, 'tarih'> {
+  id: string
+  baslangic_ayi: string
+  aktif: boolean
+}
+
+export type OfficeIncome = Pick<Sale, 'ofis_payi' | 'tamamlanma_tarihi'>

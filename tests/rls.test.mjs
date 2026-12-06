@@ -326,3 +326,42 @@ test('gösterim portföy sorgusu sorumluyu ve Türkçe duyarsız aramayı SQL’
     p_danisman: advisorB, p_arama: '', p_satilanlar: false,
   }).select('mal_sahibi_tel')).data, null)
 })
+
+test('gider ve düzenli ödeme CRUD işlemleri ile RPC’leri yalnız broker kullanır', async () => {
+  const name = randomUUID()
+  const month = '2099-02-01'
+  const values = { ad: name, kategori: 'kira', tutar: 450 }
+  const templateInput = { ...values, baslangic_ayi: month, odeme_gunu: 31 }
+  const template = success(await broker.from('gider_kalemleri').insert(templateInput).select('id').single())
+  const expenseInput = { ...values, ay: month, tarih: month, kalem_id: template.id }
+
+  try {
+    const expense = success(await broker.from('giderler').insert(expenseInput).select('id').single())
+    for (const [table, input, id] of [
+      ['gider_kalemleri', templateInput, template.id],
+      ['giderler', expenseInput, expense.id],
+    ]) {
+      assert.equal(success(await broker.from(table).select('id').eq('id', id)).length, 1)
+      assert.deepEqual(success(await advisor.from(table).select('id').eq('id', id)), [])
+      assert.equal((await advisor.from(table).insert(input)).error?.code, '42501')
+      assert.deepEqual(success(await advisor.from(table).update({ tutar: 1 }).eq('id', id).select('id')), [])
+      assert.deepEqual(success(await advisor.from(table).delete().eq('id', id).select('id')), [])
+      assert.equal((await anon.from(table).select('id')).error?.code, '42501')
+      assert.equal((await anon.from(table).insert(input)).error?.code, '42501')
+      assert.equal((await anon.from(table).update({ tutar: 1 }).eq('id', id)).error?.code, '42501')
+      assert.equal((await anon.from(table).delete().eq('id', id)).error?.code, '42501')
+      assert.equal(success(await broker.from(table).select('tutar').eq('id', id).single()).tutar, 450)
+    }
+
+    for (const account of [advisor, anon]) {
+      for (const [rpc, args] of [
+        ['ay_giderlerini_hazirla', { p_ay: month }],
+        ['gider_kalemini_guncelle', { p_kalem: template.id, p_degerler: { tutar: 1 }, p_bu_aydan: month }],
+        ['gider_kaydet', { p_gider: expense.id, p_degerler: { ...values, tarih: month } }],
+      ]) assert.equal((await account.rpc(rpc, args)).error?.code, '42501', rpc)
+    }
+  } finally {
+    success(await broker.from('giderler').delete().eq('kalem_id', template.id))
+    success(await broker.from('gider_kalemleri').delete().eq('id', template.id))
+  }
+})
