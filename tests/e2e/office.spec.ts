@@ -219,7 +219,8 @@ test('açılışta hızlı görev eklenir, gösterimde görev yalnız istenirse 
   async function saveShowing(remind: boolean) {
     await page.getByRole('link', { name: 'Gösterim', exact: true }).click()
     await page.getByRole('button', { name: /Ofis Müşterisi/ }).click()
-    await page.getByRole('button', { name: /Merkez Test Dairesi/ }).click()
+    await page.getByRole('button', { name: 'Portföy seç', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Gösterilen ev' }).getByRole('button', { name: /Merkez Test Dairesi/ }).click()
     const toggle = page.getByRole('switch', { name: 'Görev olarak hatırlat' })
     await expect(toggle).not.toBeChecked()
     if (remind) {
@@ -461,5 +462,66 @@ test('danışman kiralama girer, broker onaylar ve kira kazancı dönemde görü
   } finally {
     await brokerPage.close()
     if (property) await broker.from('portfoyler').delete().eq('id', property.id)
+  }
+})
+
+
+test('gösterim portföy seçicisi danışman, arama ve fiyat tercihlerini uygular', async ({ page }) => {
+  const broker = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  expect((await broker.auth.signInWithPassword({ email: 'broker@example.test', password })).error).toBeNull()
+  const advisorA = '00000000-0000-4000-8000-000000000002'
+  const advisorB = '00000000-0000-4000-8000-000000000003'
+  const low = 'Seçici Uygun Daire'
+  const high = 'Seçici Yüksek Daire'
+  const unpriced = 'Seçici Fiyatsız Daire'
+  const own = 'Seçici Kendi Dairesi'
+  const sold = 'Seçici Satılan Daire'
+  const fixture = { kategori: 'konut', islem_tipi: 'satilik', mahalle: 'İstiklal', sorumlu_id: advisorA }
+  const { data, error } = await broker.from('portfoyler').insert([
+    { ...fixture, baslik: high, fiyat: 750000 },
+    { ...fixture, baslik: low, fiyat: 250000 },
+    { ...fixture, baslik: unpriced },
+    { ...fixture, baslik: sold, durum: 'satildi', fiyat: 100000 },
+    { ...fixture, baslik: own, sorumlu_id: advisorB, fiyat: 450000 },
+  ]).select('id,portfoy_no,baslik')
+  expect(error).toBeNull()
+
+  try {
+    await signIn(page, 'danisman-b@example.test')
+    await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
+    await page.goto('/gosterim/yeni')
+    const picker = page.getByRole('dialog', { name: 'Gösterilen ev' })
+    const openPicker = () => page.getByRole('button', { name: 'Portföy seç', exact: true }).click()
+    await openPicker()
+    await expect(picker.getByRole('radio', { name: 'Benim', exact: true })).toBeChecked()
+    await expect(picker.getByRole('button', { name: new RegExp(own) })).toBeVisible()
+    await expect(picker.getByRole('button', { name: new RegExp(low) })).toHaveCount(0)
+
+    await picker.getByRole('radio', { name: 'Danışman A', exact: true }).check()
+    const search = picker.getByRole('searchbox')
+    await search.fill('istiklal')
+    const titles = picker.locator('.showing-property-option strong')
+    await picker.getByRole('radio', { name: 'Fiyat ↑ (en düşük)', exact: true }).check()
+    await expect(titles).toHaveText([low, high, unpriced])
+    await picker.getByRole('radio', { name: 'Fiyat ↓ (en yüksek)', exact: true }).check()
+    await expect(titles).toHaveText([high, low, unpriced])
+    await picker.getByRole('switch', { name: 'Satılanları da göster' }).check()
+    await expect(titles).toHaveText([high, low, unpriced, sold])
+    const listingNo = data!.find(row => row.baslik === low)!.portfoy_no
+    await search.fill(listingNo.toLowerCase())
+    await expect(titles).toHaveText([low])
+
+    await page.reload()
+    await openPicker()
+    await expect(picker.getByRole('radio', { name: 'Danışman A', exact: true })).toBeChecked()
+    await expect(picker.getByRole('radio', { name: 'Fiyat ↓ (en yüksek)', exact: true })).toBeChecked()
+    await expect(titles).toHaveText([high, low, unpriced])
+    await picker.getByRole('button', { name: new RegExp(high) }).click()
+    await expect(picker).toBeHidden()
+    await expect(page.getByText(high, { exact: true })).toBeVisible()
+  } finally {
+    if (data) await broker.from('portfoyler').delete().in('id', data.map(row => row.id))
   }
 })

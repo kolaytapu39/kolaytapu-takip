@@ -91,6 +91,7 @@ test('anon uygulama tablolarını, satış view’ını ve ofis RPC’lerini oku
   }
   for (const [rpc, args] of [
     ['danisman_satislarim'], ['kazanc_ozeti'], ['broker_varsayilan_payi'],
+    ['gosterim_portfoyleri', { p_danisman: null, p_arama: '', p_satilanlar: false }],
     ['satis_duzeltme_gecmisim', { p_satis: randomUUID() }],
     ['danisman_satis_kaydet', { p_satis: null, p_degerler: {} }],
   ]) assert.equal((await anon.rpc(rpc, args)).error?.code, '42501', rpc)
@@ -311,4 +312,17 @@ test('satış ve kiralama hakedişleri danışmana özel, onay ve düzeltme brok
     success(await setDefault(null))
     success(await broker.from('portfoyler').delete().eq('id', portfolio))
   }
+})
+
+
+test('gösterim portföy sorgusu sorumluyu ve Türkçe duyarsız aramayı SQL’de uygular', async () => {
+  const search = (id, term) => advisor.rpc('gosterim_portfoyleri', {
+    p_danisman: id, p_arama: term, p_satilanlar: false,
+  }).select('id,baslik,fiyat,created_at,tamamlandi').order('tamamlandi').order('fiyat', { nullsFirst: false })
+  const own = success(await search(advisorB, 'merkez test').range(0, 0))
+  assert.equal(own[0].id, property)
+  assert.deepEqual(success(await search(advisorA, 'merkez test')), [])
+  assert.equal((await advisor.rpc('gosterim_portfoyleri', {
+    p_danisman: advisorB, p_arama: '', p_satilanlar: false,
+  }).select('mal_sahibi_tel')).data, null)
 })

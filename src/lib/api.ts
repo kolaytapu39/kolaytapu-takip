@@ -3,7 +3,7 @@ import { createClient, type Session } from '@supabase/supabase-js'
 import type { Task, TaskInput } from '../types'
 import type { AdvisorSale, AdvisorSaleRow, VisibleSale, VisibleSaleCorrection, DayRange, EarningsMonth, ExportRecords, Sale, SaleApprovalValues, SaleCorrection, SaleInput, CalendarDayCount, CalendarPresentation, OfficeShowing, OfficeShowingRow } from '../types'
 import type { LandDealInput, LandDealKind, LandDealPresentation, LandDealPresentationInput, LandDealPrivate, LandDealRecords } from '../types'
-import type { Customer, Filters, OfficeCustomer, Profile, Property, PropertyOwner, PropertyWithListing, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput } from '../types'
+import type { Customer, Filters, OfficeCustomer, Profile, Property, PropertyOwner, PropertyWithListing, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput, ShowingProperty, ShowingPropertySort } from '../types'
 import type { DueCustomer, SystemError, WhatsAppContact, WhatsAppTemplate } from '../types'
 import { day, istanbulDay, istanbulMidnight, phoneDigits, requiredPhone, searchable, shiftDay } from './format'
 
@@ -135,6 +135,19 @@ export function properties(filters: Filters, offset: number, matchesAdvisor?: (r
     reportError('properties', error)
     return result(data ?? [], error, 'Portföyler yüklenemedi.')
   }, matchesAdvisor)
+}
+
+export async function showingProperties(filters: { advisor: string | null; search: string; sort: ShowingPropertySort; sold: boolean }, offset: number) {
+  const query = supabase.rpc('gosterim_portfoyleri', {
+    p_danisman: filters.advisor, p_arama: searchable(filters.search), p_satilanlar: filters.sold,
+  }).select('id,portfoy_no,baslik,fiyat,sorumlu_id,durum,kapak_yolu,ilan_danisman_adi,tamamlandi,created_at')
+    .order('tamamlandi')
+  if (filters.sort !== 'newest') query.order('fiyat', { ascending: filters.sort === 'price-asc', nullsFirst: false })
+  const { data, error } = await query.order('created_at', { ascending: false }).order('id')
+    .range(offset, offset + pageSize - 1)
+  reportError('showingProperties', error)
+  const items = result(Array.isArray(data) ? data as ShowingProperty[] : [], error, 'Portföyler yüklenemedi.')
+  return { items, next: items.length === pageSize ? offset + pageSize : null }
 }
 
 export function customers(filters: Filters, offset: number) {

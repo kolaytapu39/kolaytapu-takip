@@ -36,6 +36,13 @@ export interface PropertyWithListing extends Property {
   sahibinden_ilanlar: Pick<SahibindenListing, 'kapak_yolu' | 'danisman_adi'> | null
 }
 
+export type ShowingPropertySort = 'price-asc' | 'price-desc' | 'newest'
+
+export type ShowingProperty = Pick<Property, 'id' | 'portfoy_no' | 'baslik' | 'fiyat' | 'sorumlu_id' | 'durum'> & {
+  kapak_yolu: string | null
+  ilan_danisman_adi: string | null
+}
+
 export interface PropertyOwner {
   mal_sahibi_ad: string | null
   mal_sahibi_tel: string | null
