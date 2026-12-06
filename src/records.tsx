@@ -1,3 +1,4 @@
+import { WhatsAppButton } from './whatsapp'
 import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import * as api from './lib/api'
@@ -192,7 +193,7 @@ function CustomerRecord({ id, edit, profile }: { id: string; edit: boolean; prof
     <section className="panel">
       <div className="actions">
         <a className="primary" href={'tel:+90' + row.telefon}>Ara</a>
-        <a className="secondary" href={'https://wa.me/90' + row.telefon} target="_blank" rel="noreferrer">WhatsApp</a>
+        <WhatsAppButton contact={row} advisorName={profile.ad_soyad} />
       </div>
       <Details entries={[
         ['Telefon', phoneMask(row.telefon)], ['Durum', customerStatuses[row.durum]], ['Sıcaklık', row.sicaklik && interests[row.sicaklik]],

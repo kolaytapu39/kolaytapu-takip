@@ -10,10 +10,12 @@ import { Dashboard } from './dashboard'
 import { ExcelExport, OfficeUsers } from './broker-settings'
 import { SalePage, Sales } from './sales'
 import { CalendarPage } from './calendar'
-import { ShowingPage, Today } from './showings'
+import { ShowingPage, ShowingSaved, Today } from './showings'
 import { SahibindenImportPage, SahibindenListingPage, SahibindenListings } from './sahibinden'
 import { LandDealPage, LandDeals } from './land-deals'
 import type { Profile } from './types'
+import { day } from './lib/format'
+import { WhatsAppSettings } from './whatsapp'
 import './style.css'
 
 const tabs = [
@@ -34,7 +36,7 @@ function TabIcon({ path }: { path: string }) {
 const salesTab = { to: '/satislar', label: 'Satışlar', icon: 'M4 7h16v12H4z M4 11h16 M8 15h3' }
 const dashboardTab = { to: '/pano', label: 'Pano', icon: 'M4 20h16 M7 17v-5 M12 17V8 M17 17V4' }
 
-function BottomNav({ broker }: { broker: boolean }) {
+function BottomNav({ broker, dueCount }: { broker: boolean; dueCount?: number | null }) {
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const primary = tabs.slice(0, 4)
@@ -44,7 +46,11 @@ function BottomNav({ broker }: { broker: boolean }) {
   const activeClass = activeTab ? desktop.includes(activeTab) ? ' tabbar-mobile-active' : ' active' : ''
   const link = ({ to, label, icon }: typeof tabs[number], className?: string) =>
     <NavLink key={to} to={to} end={to === '/'} className={className} onClick={() => setOpen(false)}>
-      <TabIcon path={icon} />{label}
+      <span className="tab-icon"><TabIcon path={icon} />
+        {to === '/' && Boolean(dueCount) && <span className="tab-count">
+          {dueCount}<span className="sr-only"> aranacak müşteri</span>
+        </span>}
+      </span>{label}
     </NavLink>
 
   return <nav className="tabbar" aria-label="Ana menü" onKeyDown={event => {
@@ -219,6 +225,7 @@ function Settings({ profile, nameChanged }: { profile: Profile; nameChanged: (na
       {profile.rol === 'broker' && <>
         <OfficeUsers profile={profile} />
         <ExcelExport />
+        <WhatsAppSettings />
         <Link className="secondary justify-self-start" to="/ayarlar/sahibinden">Sahibinden'den İçe Aktar</Link>
       </>}
     </div>
@@ -262,6 +269,36 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
   const location = useLocation()
   const save = useSave()
   const broker = profile.rol === 'broker'
+  const [today, setToday] = useState(day)
+  const [countRevision, setCountRevision] = useState(0)
+  const refreshCount = useCallback(() => setCountRevision(value => value + 1), [])
+  const pathname = location.pathname
+  const advisor = broker ? undefined : profile.id
+  const countKey = `${pathname}:${countRevision}`
+  const [count, setCount] = useState<number | null>(null)
+  useEffect(() => {
+    let current = true
+    api.dueCustomerCount(today, advisor).then(
+      value => { if (current) setCount(value) },
+      () => { if (current) setCount(null) },
+    )
+    return () => { current = false }
+  }, [today, advisor, countKey])
+
+  useEffect(() => {
+    const updateDay = () => setToday(day())
+    const interval = window.setInterval(updateDay, 30_000)
+    function onFocus() {
+      updateDay()
+      refreshCount()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [refreshCount])
+
   return <>
     <header className="topbar"><div className="topbar-content">
       <Link to="/" aria-label="Kolay Tapu Takip, Bugün"><Brand /></Link>
@@ -275,7 +312,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
       <Routes>
         <Route index element={<>
           {location.state?.passwordSetupCompleted && <Notice>iPhone'da Safari &gt; Paylaş &gt; Ana Ekrana Ekle ile uygulamayı kur</Notice>}
-          <Today profile={profile} />
+          <Today profile={profile} today={today} refreshCount={refreshCount} />
         </>} />
         <Route path="portfoyler" element={<Properties />} />
         <Route path="portfoyler/yeni" element={<PropertyPage profile={profile} />} />
@@ -292,6 +329,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         {broker && <Route path="pano" element={<Dashboard />} />}
         <Route path="takvim" element={<CalendarPage advisorId={profile.id} />} />
         <Route path="gosterim/yeni" element={<ShowingPage profile={profile} />} />
+        <Route path="gosterim/:id/kaydedildi" element={<ShowingSaved profile={profile} />} />
         <Route path="gosterim/:id" element={<ShowingPage profile={profile} />} />
         <Route path="kat-karsiligi" element={<LandDeals profile={profile} />} />
         {(['arsalar', 'muteahhitler'] as const).flatMap(kind => [
@@ -306,7 +344,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </main>
-    <BottomNav key={location.pathname} broker={broker} />
+    <BottomNav key={location.pathname} broker={broker} dueCount={count} />
   </>
 }
 

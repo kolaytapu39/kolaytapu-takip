@@ -286,3 +286,23 @@ export interface ExportRecords {
   contractors: (LandDealContractor & LandDealPrivate)[]
   presentations: LandDealPresentation[]
 }
+
+export interface WhatsAppTemplate {
+  id: string
+  baslik: string
+  metin: string
+  sira: number
+  aktif: boolean
+  created_at: string
+  updated_at: string
+  created_by: string | null
+}
+
+export type WhatsAppContact = Pick<Customer, 'ad_soyad' | 'telefon'> & {
+  son_gosterilen_portfoy: string | null
+}
+
+export type DueCustomer = WhatsAppContact & Pick<Customer, 'id' | 'butce_min' | 'butce_max'> & {
+  sonraki_takip: string
+  danisman: Pick<Profile, 'ad_soyad'> | null
+}

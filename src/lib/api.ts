@@ -2,6 +2,7 @@ import { createClient, type Session } from '@supabase/supabase-js'
 import type { DayRange, ExportRecords, Sale, SaleInput, CalendarDayCount, CalendarPresentation, OfficeShowing, OfficeShowingRow } from '../types'
 import type { LandDealInput, LandDealKind, LandDealPresentation, LandDealPresentationInput, LandDealPrivate, LandDealRecords } from '../types'
 import type { Customer, Filters, OfficeCustomer, Profile, Property, PropertyOwner, PropertyWithListing, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput } from '../types'
+import type { DueCustomer, WhatsAppContact, WhatsAppTemplate } from '../types'
 import { day, istanbulDay, istanbulMidnight, phoneDigits, requiredPhone, searchable, shiftDay } from './format'
 
 const url = import.meta.env.VITE_SUPABASE_URL
@@ -149,7 +150,8 @@ export async function getProperty(id: string) {
 }
 
 export async function getCustomer(id: string) {
-  const { data, error } = await supabase.from('musteriler').select('*').eq('id', id).single<Customer>()
+  const { data, error } = await supabase.from('musteriler').select('*,son_gosterilen_portfoy')
+    .eq('id', id).single<Customer & WhatsAppContact>()
   return result(data, error, 'Müşteri bulunamadı veya erişim izniniz yok.')
 }
 
@@ -196,8 +198,8 @@ export async function getShowing(id: string, advisor: string) {
 export async function saveShowing(values: ShowingInput, id?: string) {
   const table = supabase.from('gosterimler')
   const query = id ? table.update(values).eq('id', id) : table.insert(values)
-  const { error } = await query.select('id').single()
-  result(null, error, 'Gösterim kaydedilemedi. Müşteriyi ve portföyü kontrol edin.')
+  const { data, error } = await query.select('id').single<{ id: string }>()
+  return requiredRow(data, error, 'Gösterim kaydedilemedi. Müşteriyi ve portföyü kontrol edin.')
 }
 
 export async function deleteRecord(table: 'portfoyler' | 'musteriler' | 'gosterimler', id: string) {
@@ -575,4 +577,67 @@ export async function recentShowings() {
   const { data, error } = await supabase.from('gosterimler').select(showingColumns)
     .order('tarih', { ascending: false }).order('id').limit(20).returns<Showing[]>()
   return result(data ?? [], error, 'Son gösterimler yüklenemedi.')
+}
+
+const whatsAppContactColumns = 'ad_soyad,telefon,son_gosterilen_portfoy'
+
+export async function getWhatsAppContact(id: string) {
+  const { data, error } = await supabase.from('musteriler').select(whatsAppContactColumns)
+    .eq('id', id).maybeSingle<WhatsAppContact>()
+  return result(data, error, 'Müşteri iletişim bilgileri yüklenemedi.')
+}
+
+function dueCustomersQuery(columns: string, today: string, advisor?: string, head = false) {
+  let query = supabase.from('musteriler').select(columns, { head, count: 'exact' })
+    .eq('durum', 'aktif').lte('sonraki_takip', today)
+  if (advisor) query = query.eq('danisman_id', advisor)
+  return query
+}
+
+export async function dueCustomerCount(today: string, advisor?: string) {
+  const { count, error } = await dueCustomersQuery('id', today, advisor, true)
+  return result(count, error, 'Aranacak müşteri sayısı yüklenemedi.')
+}
+
+export async function dueCustomers(today: string, advisor: string | undefined, offset: number) {
+  const columns = 'id,butce_min,butce_max,sonraki_takip,danisman:profiles!musteriler_danisman_id_fkey(ad_soyad),' + whatsAppContactColumns
+  const { data, error, count } = await dueCustomersQuery(columns, today, advisor)
+    .order('sonraki_takip').order('id').range(offset, offset + pageSize - 1).returns<DueCustomer[]>()
+  const items = result(data ?? [], error, 'Aranacak müşteriler yüklenemedi.')
+  return { items, next: count !== null && offset + items.length < count ? offset + items.length : null }
+}
+
+export async function updateFollowUp(id: string, previous: string, date: string | null) {
+  const { data, error } = await supabase.from('musteriler').update({ sonraki_takip: date })
+    .eq('id', id).eq('durum', 'aktif').eq('sonraki_takip', previous).select('id').maybeSingle()
+  return result(Boolean(data), error, 'Takip tarihi güncellenemedi.')
+}
+
+const templateColumns = 'id,baslik,metin,sira,aktif,created_at,updated_at,created_by'
+
+export async function whatsappTemplates(offset: number, activeOnly = true) {
+  let query = supabase.from('whatsapp_sablonlari').select(templateColumns, { count: 'exact' })
+  if (activeOnly) query = query.eq('aktif', true)
+  const { data, error, count } = await query.order('sira').order('id')
+    .range(offset, offset + pageSize - 1).returns<WhatsAppTemplate[]>()
+  const items = result(data ?? [], error, 'WhatsApp şablonları yüklenemedi.')
+  return { items, next: count !== null && offset + items.length < count ? offset + items.length : null }
+}
+
+export async function saveWhatsAppTemplate(values: Pick<WhatsAppTemplate, 'baslik' | 'metin' | 'sira' | 'aktif'>, id?: string) {
+  const table = supabase.from('whatsapp_sablonlari')
+  const query = id ? table.update(values).eq('id', id) : table.insert(values)
+  const { data, error } = await query.select('id').single()
+  return requiredRow(data, error, 'WhatsApp şablonu kaydedilemedi.')
+}
+
+export async function setWhatsAppTemplateActive(id: string, active: boolean) {
+  const { data, error } = await supabase.from('whatsapp_sablonlari').update({ aktif: active })
+    .eq('id', id).select('id').single()
+  return requiredRow(data, error, 'WhatsApp şablonunun durumu güncellenemedi.')
+}
+
+export async function deleteWhatsAppTemplate(id: string) {
+  const { data, error } = await supabase.from('whatsapp_sablonlari').delete().eq('id', id).select('id').single()
+  return requiredRow(data, error, 'WhatsApp şablonu silinemedi.')
 }

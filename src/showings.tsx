@@ -7,26 +7,43 @@ import { PropertyCardContent, propertyAdvisor } from './property-card'
 import { MyPerformance } from './dashboard'
 import { CalendarTodayCard } from './calendar'
 import { DeleteButton } from './records'
+import { FollowUpCard } from './follow-ups'
+import { WhatsAppButton } from './whatsapp'
 import type { OfficeShowing, Profile, Showing, Outcome } from './types'
 
-export function Today({ profile }: { profile: Profile }) {
+export function Today({ profile, today, refreshCount }: { profile: Profile; today: string; refreshCount: () => void }) {
   const load = useCallback((offset: number) => api.myTodayShowings(profile.id, offset), [profile.id])
-  const followUps = useCallback((offset: number) => api.customers({ advisor: profile.id, overdue: 'today' }, offset), [profile.id])
   return <>
+    <FollowUpCard profile={profile} today={today} refreshCount={refreshCount} />
     <CalendarTodayCard />
     <Heading title="Bugün"><Link className="primary" to="/gosterim/yeni">+ Gösterim ekle</Link></Heading>
-    <p className="muted today-date">{displayDate(day())}</p>
+    <p className="muted today-date">{displayDate(today)}</p>
     {profile.rol === 'broker' ? <Link className="secondary" to="/pano">Ofis panosunu aç</Link> : <MyPerformance advisor={profile.id} />}
     <section><h2>Bugünkü gösterimlerim</h2>
-      <PagedList load={load} empty="Bugün için gösterim kaydı yok." render={showing => <ShowingRow key={showing.id} showing={showing} context="today" />} />
+      <PagedList key={today} load={load} empty="Bugün için gösterim kaydı yok." render={showing => <ShowingRow key={showing.id} showing={showing} context="today" />} />
     </section>
-    <section><h2>Takip bekleyen müşterilerim</h2>
-      <PagedList load={followUps} empty="Bugün veya öncesinden bekleyen takip yok." render={row =>
-        <li key={row.id}><Link className="record record-link follow-up" to={'/musteriler/' + row.id}>
-          <strong>{row.ad_soyad}</strong>
-          <span>{row.sonraki_takip === day() ? 'Bugün' : 'Gecikti'} · {displayDate(row.sonraki_takip!)}</span>
-        </Link></li>
-      } />
+  </>
+}
+
+export function ShowingSaved({ profile }: { profile: Profile }) {
+  const { id } = useParams()
+  const load = useCallback(async () => {
+    if (!id) throw new Error('Gösterim bulunamadı.')
+    const showing = await api.getShowing(id, profile.id)
+    if (!showing) throw new Error('Gösterim bulunamadı veya erişim izniniz yok.')
+    return api.getWhatsAppContact(showing.musteri_id)
+  }, [id, profile.id])
+  const { data: contact, error } = useQuery(load)
+  return <>
+    <Heading title="Gösterim kaydedildi" />
+    <section className="panel">
+      {error && <Notice error>{error}</Notice>}
+      {contact === undefined && !error && <Notice>Yükleniyor…</Notice>}
+      {contact && <p>{contact.ad_soyad}</p>}
+      <div className="actions">
+        {contact && <WhatsAppButton contact={contact} advisorName={profile.ad_soyad} />}
+        <Link className="primary" to="/">Bugün’e dön</Link>
+      </div>
     </section>
   </>
 }
@@ -110,13 +127,13 @@ function ShowingForm({ row }: { row?: Showing }) {
         setCustomer(selectedCustomer)
         setCustomerMode('existing')
       }
-      await api.saveShowing({
+      const { id } = await api.saveShowing({
         musteri_id: selectedCustomer!.id, portfoy_id: locationMode === 'portfolio' ? property!.id : null,
         disaridan_adres: v.optional('disaridan_adres'), tarih: date.toISOString(), ilgi: Number(interest), sonuc: outcome,
         musteri_yorumu: v.optional('musteri_yorumu'), teklif_tutari: v.number('teklif_tutari'), takip_tarihi: followUp || null,
         notlar: v.optional('notlar'),
       }, row?.id)
-      navigate('/', { replace: true })
+      navigate(`/gosterim/${id}/kaydedildi`, { replace: true })
     })
   }
 
