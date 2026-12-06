@@ -401,7 +401,7 @@ export async function calendarDay(date: string, advisorIds: string[]) {
     allPages(async offset => {
       // Sunum tarihi saat içermeyen bir SQL date alanıdır.
       const query = supabase.rpc('kk_sunumlar_ofis', {})
-        .select('id,mahalle,ada,parsel,muteahhit_adi,danisman_adi,sonuc').eq('tarih', date)
+        .select('id,tarih,danisman_id,created_at,mahalle,ada,parsel,muteahhit_adi,danisman_adi,sonuc').eq('tarih', date)
       if (advisorIds.length) query.in('danisman_id', advisorIds)
       const { data, error } = await query.order('created_at').order('id')
         .range(offset, offset + pageSize - 1)
