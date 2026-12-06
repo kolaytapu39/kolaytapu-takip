@@ -10,7 +10,12 @@ async function signIn(page: Page, email: string) {
   await page.goto('/')
   await page.getByLabel('E-posta').fill(email)
   await page.getByLabel('Şifre', { exact: true }).fill(password)
+  const profileResponse = page.waitForResponse(response =>
+    response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith('/rest/v1/profiles'))
   await page.getByRole('button', { name: 'Giriş yap', exact: true }).click()
+  const profile = await profileResponse
+  expect(profile.ok()).toBe(true)
+  expect(new URL(profile.url()).searchParams.get('select')).toBe('id,ad_soyad,email,rol,aktif')
 }
 
 test('danışman ilk şifresini değiştirir, takip, gösterim, takvim ve satış işlemlerini yapar', async ({ page }) => {
@@ -165,16 +170,47 @@ test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve ta
   await expect(page.getByRole('alert')).toContainText('Takvim dosyası hazırlanamadı.')
   await expect(page.getByRole('link', { name: "Google Takvim'e ekle" })).toHaveAttribute('href', /^https:\/\/calendar.google.com\//)
 
-  const downloadEvent = page.waitForEvent('download')
+  await page.clock.install()
+  let releaseUpload!: () => void
+  const stalled = new Promise<void>(resolve => { releaseUpload = resolve })
+  await page.route(calendarPath, async route => {
+    await stalled
+    await route.abort()
+  }, { times: 1 })
+  try {
+    await calendarButton.click()
+    await expect(page.getByRole('button', { name: 'Hazırlanıyor…' })).toBeDisabled()
+    await page.clock.fastForward(15_000)
+    await expect(page.getByRole('alert')).toContainText('Takvim dosyası zamanında hazırlanamadı.')
+    await expect(calendarButton).toBeEnabled()
+  } finally {
+    releaseUpload()
+  }
+
   const signing = page.waitForRequest(request => request.method() === 'POST' &&
     request.url().includes('/storage/v1/object/sign/takvim/'))
   await calendarButton.click()
-  expect((await signing).postDataJSON()).toMatchObject({ expiresIn: 300 })
-  const download = await downloadEvent
-  const url = new URL(download.url())
+  expect((await signing).postDataJSON()).toMatchObject({ expiresIn: 600 })
+  const open = page.getByRole('link', { name: 'Takvimde aç', exact: true })
+  await expect(open).toBeVisible()
+  await expect(open).toHaveAttribute('target', '_blank')
+  await expect(open).toHaveAttribute('rel', 'noopener')
+  await expect(page.getByRole('button', { name: 'Hazırlanıyor…' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: "Google Takvim'e ekle" })).toBeVisible()
+  const url = new URL((await open.getAttribute('href'))!)
   expect(url.pathname).toMatch(/^\/storage\/v1\/object\/sign\/takvim\/00000000-0000-4000-8000-000000000003\/[\da-f-]+\.ics$/)
   expect(url.searchParams.get('token')).toBeTruthy()
-  const response = await page.request.get(download.url())
+  expect(url.searchParams.has('download')).toBe(false)
+  const context = page.context()
+  let clicked!: () => void
+  const navigation = new Promise<void>(resolve => { clicked = resolve })
+  await context.route(url.href, async route => {
+    await route.continue()
+    clicked()
+  }, { times: 1 })
+  await open.click()
+  await navigation
+  const response = await page.request.get(url.href)
   expect(response.ok()).toBe(true)
   expect(response.headers()['content-type']).toMatch(/^text\/calendar\b/i)
   const ics = await response.text()

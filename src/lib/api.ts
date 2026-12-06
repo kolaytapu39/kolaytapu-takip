@@ -34,6 +34,7 @@ export function watchBrowserErrors() {
 export const pageSize = 50
 const propertyColumns = 'id,portfoy_no,baslik,kategori,islem_tipi,mahalle,adres,ada_parsel,fiyat,m2,oda_sayisi,ilan_linki,sorumlu_id,durum,notlar,sahibinden_ilanlar(kapak_yolu,danisman_adi)'
 const showingColumns = '*,musteri:musteriler(id,ad_soyad),portfoy:portfoyler(id,baslik,portfoy_no),danisman:profiles!gosterimler_danisman_id_fkey(ad_soyad)'
+const profileColumns = 'id,ad_soyad,email,rol,aktif'
 const taskColumns = '*,gorev_atayan_adi,danisman:profiles!gorevler_danisman_id_fkey(ad_soyad),musteri:musteriler(ad_soyad),portfoy:portfoyler(baslik,portfoy_no)'
 
 function result<T>(data: T, error: { code?: string } | null, message = 'İşlem tamamlanamadı. Lütfen tekrar deneyin.'): T {
@@ -90,7 +91,7 @@ export async function updateProfileName(name: string) {
 }
 
 export async function getProfile(id: string) {
-  const { data, error } = await supabase.from('profiles').select('id,ad_soyad,email,rol,aktif').eq('id', id).single<Profile>()
+  const { data, error } = await supabase.from('profiles').select(profileColumns).eq('id', id).single<Profile>()
   reportError('getProfile', error)
   const profile = result(data, error, 'Hesap bilgileri yüklenemedi.')
   if (profile?.rol !== 'broker') return profile
@@ -760,7 +761,7 @@ export async function dashboardProperties(today: string) {
 }
 
 export async function officeProfiles() {
-  return tableRows<Profile>('profiles', 'id,ad_soyad,email,rol,aktif')
+  return tableRows<Profile>('profiles', profileColumns)
 }
 
 export async function saveOfficeProfile(id: string, values: Pick<Profile, 'rol' | 'aktif'>) {
@@ -941,7 +942,7 @@ export async function publishTaskCalendar(userId: string, taskId: string, ics: s
   reportError('publishTaskCalendar/upload', uploadError)
   if (uploadError) throw new Error(message)
 
-  const { data, error } = await taskCalendarFiles.createSignedUrl(path, 300)
+  const { data, error } = await taskCalendarFiles.createSignedUrl(path, 600)
   reportError('publishTaskCalendar/createSignedUrl', error)
   if (error || !data) throw new Error(message)
   return data.signedUrl
