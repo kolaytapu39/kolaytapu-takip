@@ -153,3 +153,11 @@ danışman A’nın şifresini değiştirir. Paketi yeniden çalıştırmadan ö
   `supabase db reset --local` komutuyla seed verilerini yeniden yükleyin.
 - **RPC filtreleme veya sıralama hatası.** `select(...)` listesinde `order()` ve `eq()` ile kullanılan
   her sütunun yer aldığını kontrol edin.
+
+## Görevler ve takvim hatırlatmaları
+
+Supabase SQL Editor’de [0011_gorevler.sql](supabase/migrations/0011_gorevler.sql) dosyasını önceki migration’ların ardından çalıştırın. **Görevler** sekmesinde bir gün seçin ve **+ Görev** ile tarih, saat, hatırlatma, öncelik ve isteğe bağlı bağlantıları kaydedin. Hızlı ekleme kutusuna yazıp Enter'a basarak seçili güne saatsiz görev ekleyebilirsiniz. Bugün ekranı ve sekme rozeti, kendi bugünkü ve geciken açık görevlerinizi gösterir.
+
+**iPhone takvimime ekle** seçeneğiyle takvim dosyasını açıp etkinliği Takvim'e kaydedin. Saatli etkinlikler 30 dakika sürer. Saatsiz etkinlikler tüm gün görünür. Hatırlatmayı telefonun takvim uygulaması verir. Görev düzenlendiğinde takvimdeki etkinliği de güncelleyin. **Google Takvim** bağlantısı etkinlik düzenleyicisini açar ve hatırlatmayı Google Takvim'de seçebilirsiniz.
+
+Broker, danışman görünümünü değiştirebilir, **Kime** alanından görev atayabilir ve **Ayarlar → Excel'e aktar → Hepsini indir** ile çalışma kitabının **Görevler** sayfasını alabilir.

@@ -11,10 +11,11 @@ vi.mock('../../src/lib/api', () => ({
     }],
     showings: async () => [], properties: async () => [], sales: async () => [],
     plots: async () => [], contractors: async () => [], presentations: async () => [],
+    tasks: async () => [],
   },
 }))
 
-it('yedi Excel sayfasının başlıklarını ve sırasını korur', async () => {
+it('sekiz Excel sayfasının başlıklarını ve sırasını korur', async () => {
   const sheets = await getExportSheets(Object.keys(exportNames) as ExportKind[])
   expect(sheets.map(({ name, headers }) => [name, headers.join(' | ')])).toMatchSnapshot()
 })

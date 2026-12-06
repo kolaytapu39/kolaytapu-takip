@@ -51,3 +51,18 @@ values ('00000000-0000-4000-8000-000000000032', 'Test Müteahhidi', '+3161234567
 insert into public.kk_sunumlar (arsa_id, muteahhit_id, danisman_id, tarih, sonuc)
 values ('00000000-0000-4000-8000-000000000031', '00000000-0000-4000-8000-000000000032',
         '00000000-0000-4000-8000-000000000003', (now() at time zone 'Europe/Istanbul')::date, 'sunuldu');
+
+insert into public.gorevler
+  (id, danisman_id, olusturan_id, baslik, tarih, saat, hatirlat_dk, oncelik, musteri_id, portfoy_id)
+values
+  ('00000000-0000-4000-8000-000000000041', '00000000-0000-4000-8000-000000000002',
+   '00000000-0000-4000-8000-000000000001', 'Aranacak müşteriyle görüş',
+   (now() at time zone 'Europe/Istanbul')::date - 1, '14:00', 15, 'yuksek',
+   '00000000-0000-4000-8000-000000000011', null),
+  ('00000000-0000-4000-8000-000000000042', '00000000-0000-4000-8000-000000000003',
+   '00000000-0000-4000-8000-000000000003', 'Daire dosyasını hazırla',
+   (now() at time zone 'Europe/Istanbul')::date, null, 0, 'normal',
+   '00000000-0000-4000-8000-000000000012', '00000000-0000-4000-8000-000000000021'),
+  ('00000000-0000-4000-8000-000000000043', '00000000-0000-4000-8000-000000000001',
+   '00000000-0000-4000-8000-000000000001', 'Ofis toplantısı',
+   (now() at time zone 'Europe/Istanbul')::date, '10:30', 5, 'normal', null, null);

@@ -27,7 +27,7 @@ p, dd { overflow-wrap: anywhere; }
 
 .content { @apply mx-auto max-w-4xl pt-5 sm:pt-8; padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
 .tabbar { @apply fixed inset-x-0 bottom-0 z-10 shadow-lg; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-.tabbar > div { @apply mx-auto grid max-w-4xl grid-cols-5 md:grid-cols-8; }
+.tabbar > div { @apply mx-auto grid max-w-4xl grid-cols-6 md:grid-cols-9; }
 .tabbar a, .tabbar-more-button { @apply flex min-h-16 flex-col items-center justify-center gap-1 border-t-2 border-transparent px-1 text-xs font-semibold text-neutral-200 sm:text-sm; }
 .tabbar a.active, .tabbar-more-button.active { @apply border-gold text-gold; }
 .tabbar a:focus-visible, .tabbar-more-button:focus-visible, .logout:focus-visible { outline-color: var(--color-gold); outline-offset: -3px; }
@@ -204,3 +204,25 @@ legend { @apply mb-2 font-semibold; }
 .whatsapp-sheet .choices button.whatsapp-selected { @apply bg-amber-100 font-semibold; }
 .inline-check { @apply flex min-h-11 items-center gap-2; }
 .inline-check input { @apply min-h-0 size-5; }
+
+.task-month { @apply max-w-lg; }
+.task-month-header { @apply mb-2 flex flex-wrap items-center gap-2; }
+.task-month-header h2 { @apply m-0 flex-1 text-center capitalize; }
+.task-month-grid { @apply grid grid-cols-7 gap-0.5 text-center; }
+.task-month-grid > span { @apply py-1 text-xs font-semibold text-neutral-600; }
+.task-month-grid button { @apply flex min-h-11 min-w-0 flex-col items-center justify-center rounded-lg border border-transparent text-sm font-semibold; }
+.task-month-grid button[aria-current='date'] { @apply border-neutral-400; }
+.task-month-grid button[aria-pressed='true'] { @apply border-coal bg-gold; }
+.task-month-grid small { @apply text-[10px] leading-3; }
+.task-overdue { @apply font-semibold text-red-700; }
+.task-quick { @apply flex flex-wrap gap-2; }
+.task-quick input { @apply min-w-0 flex-1; }
+.task-row { @apply flex flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-2; }
+.task-row-main { @apply flex items-start gap-2; }
+.task-row-info { @apply min-w-0 flex-1 break-words py-2; }
+.task-check { @apply flex min-h-11 min-w-11 cursor-pointer items-center justify-center; }
+.task-check input { @apply h-5 min-h-0 w-5 cursor-pointer accent-coal; }
+.task-actions, .task-links { @apply flex flex-wrap gap-2; }
+.task-links a { @apply inline-flex min-h-11 items-center font-semibold underline; }
+.task-dialog { @apply fixed inset-0 m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto; }
+.task-dialog::backdrop { background: rgb(0 0 0 / 55%); }

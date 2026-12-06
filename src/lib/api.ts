@@ -1,5 +1,6 @@
 import { makeErrorReporter } from './error-reporting'
 import { createClient, type Session } from '@supabase/supabase-js'
+import type { Task, TaskInput } from '../types'
 import type { DayRange, ExportRecords, Sale, SaleInput, CalendarDayCount, CalendarPresentation, OfficeShowing, OfficeShowingRow } from '../types'
 import type { LandDealInput, LandDealKind, LandDealPresentation, LandDealPresentationInput, LandDealPrivate, LandDealRecords } from '../types'
 import type { Customer, Filters, OfficeCustomer, Profile, Property, PropertyOwner, PropertyWithListing, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput } from '../types'
@@ -32,6 +33,7 @@ export function watchBrowserErrors() {
 export const pageSize = 50
 const propertyColumns = 'id,portfoy_no,baslik,kategori,islem_tipi,mahalle,adres,ada_parsel,fiyat,m2,oda_sayisi,ilan_linki,sorumlu_id,durum,notlar,sahibinden_ilanlar(kapak_yolu,danisman_adi)'
 const showingColumns = '*,musteri:musteriler(id,ad_soyad),portfoy:portfoyler(id,baslik,portfoy_no),danisman:profiles!gosterimler_danisman_id_fkey(ad_soyad)'
+const taskColumns = '*,gorev_atayan_adi,danisman:profiles!gorevler_danisman_id_fkey(ad_soyad),musteri:musteriler(ad_soyad),portfoy:portfoyler(baslik,portfoy_no)'
 
 function result<T>(data: T, error: { code?: string } | null, message = 'İşlem tamamlanamadı. Lütfen tekrar deneyin.'): T {
   if (error) throw new Error(message)
@@ -615,6 +617,7 @@ export async function checkBrokerAccess() {
 }
 
 export const exportRecords = {
+  tasks: () => tableRows<Task>('gorevler', taskColumns),
   customers: () => tableRows<ExportRecords['customers'][number]>('musteriler', '*'),
   showings: () => tableRows<Showing>('gosterimler', showingColumns),
   properties: async () => {
@@ -714,6 +717,77 @@ export async function deleteWhatsAppTemplate(id: string) {
   const { data, error } = await supabase.from('whatsapp_sablonlari').delete().eq('id', id).select('id').single()
   reportError('deleteWhatsAppTemplate', error)
   return requiredRow(data, error, 'WhatsApp şablonu silinemedi.')
+}
+
+interface TaskFilters {
+  advisor?: string
+  start?: string
+  end?: string
+  completed?: boolean
+}
+
+export async function tasks(filters: TaskFilters, offset: number): Promise<Page<Task>> {
+  let query = supabase.from('gorevler').select(taskColumns)
+  if (filters.advisor) query = query.eq('danisman_id', filters.advisor)
+  if (filters.start) query = query.gte('tarih', filters.start)
+  if (filters.end) query = query.lt('tarih', filters.end)
+  if (filters.completed !== undefined) query = query.eq('tamamlandi', filters.completed)
+  const { data, error } = await query.order('tarih').order('saat', { nullsFirst: false }).order('id')
+    .range(offset, offset + pageSize - 1).returns<Task[]>()
+  reportError('tasks', error)
+  const items = result(data ?? [], error, 'Görevler yüklenemedi.')
+  return { items, next: items.length === pageSize ? offset + pageSize : null }
+}
+
+export function taskCalendar(start: string, end: string, advisor?: string) {
+  return allPages(async offset => {
+    let query = supabase.from('gorevler').select('id,tarih,tamamlandi,danisman_id').gte('tarih', start).lt('tarih', end)
+    if (advisor) query = query.eq('danisman_id', advisor)
+    const { data, error } = await query.order('id').range(offset, offset + pageSize - 1)
+      .returns<Pick<Task, 'tarih' | 'tamamlandi'>[]>()
+    reportError('taskCalendar', error)
+    return result(data ?? [], error, 'Görev takvimi yüklenemedi.')
+  })
+}
+
+export async function dueTaskCount(today: string, advisor: string) {
+  const { count, error } = await supabase.from('gorevler').select('id', { count: 'exact', head: true })
+    .eq('danisman_id', advisor).eq('tamamlandi', false).lte('tarih', today)
+  reportError('dueTaskCount', error)
+  return result(count, error, 'Açık görev sayısı yüklenemedi.')
+}
+
+export async function taskOptions(advisor?: string) {
+  const [customers, properties] = await Promise.all([
+    tableRows<Pick<Customer, 'id' | 'ad_soyad'>>('musteriler', 'id,ad_soyad,danisman_id', query => {
+      if (advisor) query.eq('danisman_id', advisor)
+    }),
+    tableRows<Pick<Property, 'id' | 'portfoy_no' | 'baslik'>>('portfoyler', 'id,portfoy_no,baslik'),
+  ])
+  return {
+    customers: customers.sort((a, b) => a.ad_soyad.localeCompare(b.ad_soyad, 'tr')),
+    properties: properties.sort((a, b) => a.portfoy_no.localeCompare(b.portfoy_no, 'tr', { numeric: true })),
+  }
+}
+
+export async function saveTask(values: TaskInput & { tarih: string }, id?: string) {
+  const table = supabase.from('gorevler')
+  const { data, error } = await (id ? table.update(values).eq('id', id) : table.insert(values)).select('id').single()
+  reportError('saveTask', error)
+  if (error?.message === 'Müşteri görevin danışmanına ait olmalıdır.') throw new Error(error.message)
+  requiredRow(data, error, 'Görev kaydedilemedi. Lütfen tekrar deneyin.')
+}
+
+export async function updateTask(id: string, values: Partial<Pick<Task, 'tamamlandi' | 'tarih'>>) {
+  const { data, error } = await supabase.from('gorevler').update(values).eq('id', id).select('id').single()
+  reportError('updateTask', error)
+  requiredRow(data, error, 'Görev güncellenemedi. Lütfen tekrar deneyin.')
+}
+
+export async function deleteTask(id: string) {
+  const { data, error } = await supabase.from('gorevler').delete().eq('id', id).select('id').single()
+  reportError('deleteTask', error)
+  requiredRow(data, error, 'Görev silinemedi. Lütfen tekrar deneyin.')
 }
 
 export async function systemErrors() {

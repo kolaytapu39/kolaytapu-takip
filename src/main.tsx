@@ -18,6 +18,7 @@ import { day } from './lib/format'
 import { SystemErrors } from './system-errors'
 import { appVersion } from './lib/error-reporting'
 import { WhatsAppSettings } from './whatsapp'
+import { TasksPage } from './tasks'
 import './style.css'
 
 const tabs = [
@@ -25,6 +26,7 @@ const tabs = [
   { to: '/gosterim/yeni', label: 'Gösterim+', icon: 'M12 5v14 M5 12h14' },
   { to: '/musteriler', label: 'Müşteriler', icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M17 15a4 4 0 0 1 5 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M16 3a4 4 0 0 1 0 8' },
   { to: '/portfoyler', label: 'Portföyler', icon: 'M3 10l9-7 9 7v10H3z M9 20v-7h6v7' },
+  { to: '/gorevler', label: 'Görevler', icon: 'M3 5h6v6H3z M4 7l2 2 4-5 M13 8h8 M3 14h6v6H3z M13 17h8' },
   { to: '/ilanlar', label: 'İlanlar', icon: 'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5' },
   { to: '/kat-karsiligi', label: 'Kat Karşılığı', icon: 'M3 21h18 M5 21V8l7-5 7 5v13 M9 21v-6h6v6 M9 10h6' },
   { to: '/takvim', label: 'Takvim', icon: 'M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4 M8 15h3 M13 15h3' },
@@ -38,11 +40,11 @@ function TabIcon({ path }: { path: string }) {
 const salesTab = { to: '/satislar', label: 'Satışlar', icon: 'M4 7h16v12H4z M4 11h16 M8 15h3' }
 const dashboardTab = { to: '/pano', label: 'Pano', icon: 'M4 20h16 M7 17v-5 M12 17V8 M17 17V4' }
 
-function BottomNav({ broker, dueCount }: { broker: boolean; dueCount?: number | null }) {
+function BottomNav({ broker, dueCount, taskCount }: { broker: boolean; dueCount?: number | null; taskCount?: number | null }) {
   const location = useLocation()
   const [open, setOpen] = useState(false)
-  const primary = tabs.slice(0, 4)
-  const desktop = tabs.slice(4)
+  const primary = tabs.slice(0, 5)
+  const desktop = tabs.slice(5)
   const extra = [...(broker ? [dashboardTab] : []), salesTab, ...desktop]
   const activeTab = extra.find(tab => location.pathname.startsWith(tab.to))
   const activeClass = activeTab ? desktop.includes(activeTab) ? ' tabbar-mobile-active' : ' active' : ''
@@ -51,6 +53,9 @@ function BottomNav({ broker, dueCount }: { broker: boolean; dueCount?: number | 
       <span className="tab-icon"><TabIcon path={icon} />
         {to === '/' && Boolean(dueCount) && <span className="tab-count">
           {dueCount}<span className="sr-only"> aranacak müşteri</span>
+        </span>}
+        {to === '/gorevler' && Boolean(taskCount) && <span className="tab-count">
+          {taskCount}<span className="sr-only"> bugün veya geciken açık görev</span>
         </span>}
       </span>{label}
     </NavLink>
@@ -302,6 +307,16 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
     return () => { current = false }
   }, [today, advisor, countKey])
 
+  const [taskCount, setTaskCount] = useState<number | null>(null)
+  useEffect(() => {
+    let current = true
+    api.dueTaskCount(today, profile.id).then(
+      value => { if (current) setTaskCount(value) },
+      () => { if (current) setTaskCount(null) },
+    )
+    return () => { current = false }
+  }, [today, profile.id, countKey])
+
   useEffect(() => {
     const updateDay = () => setToday(day())
     const interval = window.setInterval(updateDay, 30_000)
@@ -344,6 +359,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="satislar/:id" element={<SalePage profile={profile} />} />
         <Route path="satislar/:id/duzenle" element={<SalePage profile={profile} edit />} />
         {broker && <Route path="pano" element={<Dashboard />} />}
+        <Route path="gorevler" element={<TasksPage profile={profile} today={today} refreshCount={refreshCount} />} />
         <Route path="takvim" element={<CalendarPage advisorId={profile.id} />} />
         <Route path="gosterim/yeni" element={<ShowingPage profile={profile} />} />
         <Route path="gosterim/:id/kaydedildi" element={<ShowingSaved profile={profile} />} />
@@ -361,7 +377,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </main>
-    <BottomNav key={location.pathname} broker={broker} dueCount={count} />
+    <BottomNav key={location.pathname} broker={broker} dueCount={count} taskCount={taskCount} />
   </>
 }
 

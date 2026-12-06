@@ -1,4 +1,6 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
+import { displayDate, shiftDay } from '../../src/lib/format'
 
 const password = 'Yerel-Test-2026!'
 
@@ -99,4 +101,51 @@ test('broker Pano, hata kaydı, temizleme ve Excel indirmeyi kullanır', async (
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Hepsini indir (.xlsx)' }).click()
   expect((await download).suggestedFilename()).toMatch(/^KolayTapu_Hepsi_\d{4}-\d{2}-\d{2}\.xlsx$/)
+})
+
+test('danışman görev ekler, takvim dosyasını indirir, yarına erteler ve tamamlar', async ({ page }) => {
+  await signIn(page, 'danisman-b@example.test')
+  await expect(page.getByRole('heading', { name: 'Bugünkü görevler' })).toBeVisible()
+  await expect(page.getByText('Daire dosyasını hazırla', { exact: true })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Ana menü' }).getByRole('link', { name: /Görevler/ }).click()
+  await expect(page.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: '+ Görev', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: 'Görev ekle' })
+  const today = await editor.getByLabel('Tarih', { exact: true }).inputValue()
+  const tomorrow = shiftDay(today, 1)
+  const title = 'Takvim için görev'
+  await editor.getByLabel('Başlık', { exact: true }).fill(title)
+  await editor.getByLabel('Saat (isteğe bağlı)').fill('14:30')
+  await editor.locator('select[name="hatirlat"]').selectOption('15')
+  await editor.getByLabel('Not', { exact: true }).fill('Belgeleri hazırla')
+  await editor.getByRole('button', { name: 'Kaydet', exact: true }).click()
+  const row = page.getByRole('listitem').filter({ hasText: title })
+  await expect(row).toBeVisible()
+
+  const downloadEvent = page.waitForEvent('download')
+  await row.getByRole('button', { name: 'iPhone takvimime ekle' }).click()
+  const download = await downloadEvent
+  expect(download.suggestedFilename()).toBe('KolayTapu_Gorev.ics')
+  const ics = await readFile(await download.path(), 'utf8')
+  expect(ics).toContain('DTSTART;TZID=Europe/Istanbul:' + today.replaceAll('-', '') + 'T143000')
+  expect(ics).toContain('TRIGGER:-PT15M')
+  expect(ics).toContain('DESCRIPTION:Belgeleri hazırla')
+
+  await row.getByRole('button', { name: 'Yarına ertele' }).click()
+  await expect(row).toHaveCount(0)
+  const calendar = page.getByRole('region', { name: 'Görev takvimi' })
+  if (today.slice(0, 7) !== tomorrow.slice(0, 7)) {
+    await calendar.getByRole('button', { name: 'Sonraki ay' }).click()
+  }
+  await calendar.getByRole('button', { name: new RegExp('^' + displayDate(tomorrow)) }).click()
+  await expect(row).toBeVisible()
+  await row.getByRole('checkbox', { name: /görevini tamamla/ }).click()
+  await expect(row.getByRole('checkbox', { name: /görevini yeniden aç/ })).toBeChecked()
+  await page.getByRole('button', { name: 'Tamamlananlar', exact: true }).click()
+  await expect(row).toBeVisible()
+
+  await row.getByRole('button', { name: 'Sil', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Görevi sil' }).getByRole('button', { name: 'Sil', exact: true }).click()
+  await expect(row).toHaveCount(0)
 })

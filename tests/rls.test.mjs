@@ -12,7 +12,9 @@ const client = () => createClient(url.href, env.VITE_SUPABASE_ANON_KEY, { auth: 
 const anon = client()
 const advisor = client()
 const broker = client()
+const advisorA = '00000000-0000-4000-8000-000000000002'
 const advisorB = '00000000-0000-4000-8000-000000000003'
+const customerA = '00000000-0000-4000-8000-000000000011'
 const customerB = '00000000-0000-4000-8000-000000000012'
 const property = '00000000-0000-4000-8000-000000000021'
 
@@ -29,7 +31,6 @@ before(async () => {
 
 test('danışman başka danışmanın telefon ve notlarını okuyamaz', async () => {
   const columns = 'id,telefon,notlar'
-  const customerA = '00000000-0000-4000-8000-000000000011'
   assert.equal(success(await broker.from('musteriler').select(columns).eq('id', customerA)).length, 1)
   assert.equal(success(await advisor.from('musteriler').select(columns).eq('id', customerB)).length, 1)
   assert.deepEqual(success(await advisor.from('musteriler').select(columns).eq('id', customerA)), [])
@@ -83,7 +84,7 @@ test('danışman kendi hatasını ekler, başka kullanıcı adına yazamaz veya 
 test('anon uygulama tablolarını, satış view’ını ve ofis RPC’lerini okuyamaz', async () => {
   const tables = ['profiles', 'portfoyler', 'musteriler', 'gosterimler', 'satislar', 'satis_komisyonlari',
     'sahibinden_ilanlar', 'sahibinden_danisman_eslesme', 'kk_arsalar', 'kk_muteahhitler', 'kk_sunumlar',
-    'whatsapp_sablonlari', 'hata_kayitlari']
+    'whatsapp_sablonlari', 'hata_kayitlari', 'gorevler']
   for (const table of tables) {
     const { error } = await anon.from(table).select('id').limit(1)
     assert.equal(error?.code, '42501', table)
@@ -104,4 +105,53 @@ test('ofis geçmişi 2000 satırdan sonra sayfalanır', async () => {
 test('telefon çakışması yabancı biçimde ve +90 biçiminde bulunur', async () => {
   assert.equal(success(await advisor.rpc('musteri_telefon_kontrol', { tel: '+90 (555) 000 00 11' })), 'Danışman A')
   assert.equal(success(await broker.rpc('musteri_telefon_kontrol', { tel: '+44 (7700) 900012' })), 'Danışman B')
+})
+
+const taskA = '00000000-0000-4000-8000-000000000041'
+const taskB = '00000000-0000-4000-8000-000000000042'
+const taskBroker = '00000000-0000-4000-8000-000000000043'
+const taskInput = () => ({ baslik: randomUUID(), tarih: '2026-12-07' })
+
+test('danışman başka danışmanın görevini okuyamaz, güncelleyemez veya silemez', async () => {
+  const table = () => advisor.from('gorevler')
+  const own = success(await table().select('id').in('id', [taskA, taskB, taskBroker]))
+  assert.deepEqual(own, [{ id: taskB }])
+  assert.deepEqual(success(await table().update({ tamamlandi: true }).eq('id', taskA).select('id')), [])
+  assert.deepEqual(success(await table().delete().eq('id', taskA).select('id')), [])
+  assert.deepEqual(success(await broker.from('gorevler').select('id,tamamlandi').eq('id', taskA).single()),
+    { id: taskA, tamamlandi: false })
+})
+
+test('danışman görevini başkasına atayamaz veya başkasının müşterisini bağlayamaz', async () => {
+  const table = () => advisor.from('gorevler')
+  assert.equal((await table().insert({ ...taskInput(), danisman_id: advisorA })).error?.code, '42501')
+  assert.equal((await table().update({ danisman_id: advisorA, musteri_id: null }).eq('id', taskB)).error?.code, '42501')
+  assert.equal((await table().insert({ ...taskInput(), musteri_id: customerA })).error?.code, '23514')
+  assert.equal((await table().update({ musteri_id: customerA }).eq('id', taskB)).error?.code, '23514')
+  assert.deepEqual(success(await table().select('danisman_id,musteri_id').eq('id', taskB).single()),
+    { danisman_id: advisorB, musteri_id: customerB })
+})
+
+test('broker tüm danışmanların görevlerini görür ve danışmana görev atar', async () => {
+  const table = () => broker.from('gorevler')
+  const seeded = [taskA, taskB, taskBroker]
+  const visible = success(await table().select('id').in('id', seeded).order('id'))
+  assert.deepEqual(visible.map(row => row.id), seeded)
+
+  const assigned = success(await table().insert({ ...taskInput(), danisman_id: advisorB, musteri_id: customerA })
+    .select('id').single())
+  try {
+    const row = success(await advisor.from('gorevler')
+      .select('danisman_id,gorev_atayan_adi,musteri:musteriler(ad_soyad)').eq('id', assigned.id).single())
+    assert.deepEqual(row, { danisman_id: advisorB, gorev_atayan_adi: 'Test Broker', musteri: null })
+  } finally {
+    assert.deepEqual(success(await table().delete().eq('id', assigned.id).select('id')), [assigned])
+  }
+})
+
+test('anon görev ekleyemez, güncelleyemez veya silemez', async () => {
+  const table = () => anon.from('gorevler')
+  assert.equal((await table().insert(taskInput())).error?.code, '42501')
+  assert.equal((await table().update({ tamamlandi: true }).eq('id', taskB)).error?.code, '42501')
+  assert.equal((await table().delete().eq('id', taskB)).error?.code, '42501')
 })

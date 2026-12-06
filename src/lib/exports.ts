@@ -13,6 +13,7 @@ export const exportNames = {
   plots: ['Kat karşılığı arsalar', 'KatKarsiligi_Arsalar'],
   contractors: ['Kat karşılığı müteahhitler', 'KatKarsiligi_Muteahhitler'],
   presentations: ['Kat karşılığı sunumlar', 'KatKarsiligi_Sunumlar'],
+  tasks: ['Görevler', 'Gorevler'],
 }
 export type ExportKind = keyof typeof exportNames
 
@@ -28,6 +29,14 @@ const phone = (value: string | null) => value ? phoneMask(value) : null
 const dealStatuses: Record<string, string> = { aktif: 'Aktif', pasif: 'Pasif', gorusmede: 'Görüşmede', anlasildi: 'Anlaşıldı' }
 
 const columns: { [K in ExportKind]: Columns<ExportRecords[K][number]> } = {
+  tasks: () => [
+    ['Görev ID', r => r.id], ['Başlık', r => r.baslik], ['Tarih', r => date(r.tarih)], ['Saat', r => r.saat?.slice(0, 5) ?? null],
+    ['Danışman', r => r.danisman?.ad_soyad ?? null], ['Atayan', r => r.gorev_atayan_adi],
+    ['Öncelik', r => r.oncelik === 'yuksek' ? 'Yüksek' : 'Normal'], ['Durum', r => r.tamamlandi ? 'Tamamlandı' : 'Açık'],
+    ['Tamamlanma zamanı', r => date(r.tamamlanma_zamani)], ['Hatırlatma (dk önce)', r => r.hatirlatma_aktif ? r.hatirlat_dk : null],
+    ['Müşteri', r => r.musteri?.ad_soyad ?? null], ['Portföy no', r => r.portfoy?.portfoy_no ?? null],
+    ['Portföy', r => r.portfoy && listingTitle(r.portfoy.baslik)], ['Notlar', r => r.notlar],
+  ],
   customers: advisor => [
     ['Müşteri ID', r => r.id], ['Ad soyad', r => r.ad_soyad], ['Telefon', r => phone(r.telefon)],
     ['Kaynak', r => r.kaynak && (sources[r.kaynak] ?? r.kaynak)], ['Aradığı', r => r.aradigi && categories[r.aradigi]],
