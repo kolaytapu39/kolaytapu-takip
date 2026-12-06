@@ -6,6 +6,9 @@ import type { Session } from '@supabase/supabase-js'
 import * as api from './lib/api'
 import { Field, formValues, Notice, useQuery, useSave } from './components'
 import { CustomerPage, Customers, Properties, PropertyPage } from './records'
+import { Dashboard } from './dashboard'
+import { ExcelExport, OfficeUsers } from './broker-settings'
+import { SalePage, Sales } from './sales'
 import { CalendarPage } from './calendar'
 import { ShowingPage, Today } from './showings'
 import { SahibindenImportPage, SahibindenListingPage, SahibindenListings } from './sahibinden'
@@ -28,12 +31,17 @@ function TabIcon({ path }: { path: string }) {
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
 }
 
-function BottomNav() {
+const salesTab = { to: '/satislar', label: 'Satışlar', icon: 'M4 7h16v12H4z M4 11h16 M8 15h3' }
+const dashboardTab = { to: '/pano', label: 'Pano', icon: 'M4 20h16 M7 17v-5 M12 17V8 M17 17V4' }
+
+function BottomNav({ broker }: { broker: boolean }) {
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const primary = tabs.slice(0, 4)
-  const extra = tabs.slice(4)
-  const active = extra.some(tab => location.pathname.startsWith(tab.to))
+  const desktop = tabs.slice(4)
+  const extra = [...(broker ? [dashboardTab] : []), salesTab, ...desktop]
+  const activeTab = extra.find(tab => location.pathname.startsWith(tab.to))
+  const activeClass = activeTab ? desktop.includes(activeTab) ? ' tabbar-mobile-active' : ' active' : ''
   const link = ({ to, label, icon }: typeof tabs[number], className?: string) =>
     <NavLink key={to} to={to} end={to === '/'} className={className} onClick={() => setOpen(false)}>
       <TabIcon path={icon} />{label}
@@ -47,13 +55,13 @@ function BottomNav() {
   }}>
     <div>
       {primary.map(tab => link(tab))}
-      {extra.map(tab => link(tab, 'tabbar-desktop-link'))}
+      {desktop.map(tab => link(tab, 'tabbar-desktop-link'))}
       <div className="tabbar-more">
-        <button className={'tabbar-more-button' + (active ? ' active' : '')} type="button" aria-expanded={open}
+        <button className={'tabbar-more-button' + activeClass} type="button" aria-expanded={open}
           aria-controls="tabbar-overflow" onClick={() => setOpen(!open)}>
           <TabIcon path="M4 12h.01 M12 12h.01 M20 12h.01" />Diğer
         </button>
-        <div id="tabbar-overflow" className="tabbar-overflow" hidden={!open}>{extra.map(tab => link(tab))}</div>
+        <div id="tabbar-overflow" className="tabbar-overflow" hidden={!open}>{extra.map(tab => link(tab, desktop.includes(tab) ? 'tabbar-mobile-only' : undefined))}</div>
       </div>
     </div>
   </nav>
@@ -208,7 +216,11 @@ function Settings({ profile, nameChanged }: { profile: Profile; nameChanged: (na
         {passwordSaved && <Notice>Şifreniz değiştirildi.</Notice>}
         <button className="primary" disabled={passwordSave.busy}>Şifreyi kaydet</button>
       </form>
-      {profile.rol === 'broker' && <Link className="secondary justify-self-start" to="/ayarlar/sahibinden">Sahibinden'den İçe Aktar</Link>}
+      {profile.rol === 'broker' && <>
+        <OfficeUsers profile={profile} />
+        <ExcelExport />
+        <Link className="secondary justify-self-start" to="/ayarlar/sahibinden">Sahibinden'den İçe Aktar</Link>
+      </>}
     </div>
   </>
 }
@@ -258,7 +270,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <button className="logout" onClick={() => void save.run(api.signOut)} disabled={save.busy}>Çıkış yap</button>
       </div>
     </div></header>
-    <main className={location.pathname === '/takvim' ? 'content calendar-content' : 'content'}>
+    <main className={['/takvim', '/pano'].includes(location.pathname) ? 'content calendar-content' : 'content'}>
       {save.error && <Notice error>{save.error}</Notice>}
       <Routes>
         <Route index element={<>
@@ -273,6 +285,11 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="musteriler/yeni" element={<CustomerPage profile={profile} />} />
         <Route path="musteriler/:id" element={<CustomerPage profile={profile} />} />
         <Route path="musteriler/:id/duzenle" element={<CustomerPage edit profile={profile} />} />
+        <Route path="satislar" element={<Sales profile={profile} />} />
+        <Route path="satislar/yeni" element={<SalePage profile={profile} />} />
+        <Route path="satislar/:id" element={<SalePage profile={profile} />} />
+        <Route path="satislar/:id/duzenle" element={<SalePage profile={profile} edit />} />
+        {broker && <Route path="pano" element={<Dashboard />} />}
         <Route path="takvim" element={<CalendarPage advisorId={profile.id} />} />
         <Route path="gosterim/yeni" element={<ShowingPage profile={profile} />} />
         <Route path="gosterim/:id" element={<ShowingPage profile={profile} />} />
@@ -289,7 +306,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </main>
-    <BottomNav key={location.pathname} />
+    <BottomNav key={location.pathname} broker={broker} />
   </>
 }
 

@@ -232,3 +232,57 @@ export interface CalendarDayCount {
   count: number
   advisors: { id: string; name: string }[]
 }
+
+export type SaleStatus = 'kapora' | 'tapu_bekleniyor' | 'tamamlandi' | 'iptal'
+
+export interface SaleInput {
+  portfoy_id: string
+  musteri_id: string
+  danisman_id: string
+  islem_tipi: 'satis' | 'kiralama'
+  tutar: number
+  alici_komisyon: number
+  satici_komisyon: number
+  danisman_payi_yuzde: number
+  kapora_tarihi: string | null
+  tapu_tarihi: string | null
+  durum: SaleStatus
+  notlar: string | null
+}
+
+export interface SaleCommissions {
+  toplam_komisyon: number
+  danisman_hakedis: number
+  ofis_payi: number
+}
+
+export interface Sale extends SaleInput, SaleCommissions {
+  id: string
+  created_at: string
+  tamamlanma_tarihi: string | null
+  portfoy: PropertyWithListing | null
+  musteri: Pick<Customer, 'id' | 'ad_soyad'> | null
+}
+
+export interface DayRange {
+  start: string
+  end: string
+}
+
+export type ExportCell = string | number | null
+export interface ExportSheet {
+  name: string
+  file: string
+  headers: string[]
+  rows: ExportCell[][]
+}
+
+export interface ExportRecords {
+  customers: (Customer & { created_at: string })[]
+  showings: Showing[]
+  properties: (PropertyWithListing & PropertyOwner & { created_at: string })[]
+  sales: Sale[]
+  plots: (LandDealPlot & { sahip_tel: string | null; notlar: string | null })[]
+  contractors: (LandDealContractor & LandDealPrivate)[]
+  presentations: LandDealPresentation[]
+}
