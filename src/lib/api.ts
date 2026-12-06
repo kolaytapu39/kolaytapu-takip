@@ -414,8 +414,8 @@ export async function calendarDay(date: string, advisorIds: string[]) {
 
 export async function calendarCounts(start: string, end: string, advisorIds: string[], includeAdvisors: boolean) {
   const columns = includeAdvisors
-    ? 'tarih,danisman_id,danisman_adi'
-    : 'tarih'
+    ? 'id,tarih,danisman_id,danisman_adi'
+    : 'id,tarih'
   const rows = await allPages(async offset => {
     const query = officeShowingsQuery({ start: istanbulMidnight(start), end: istanbulMidnight(end) }).select(columns)
     if (advisorIds.length) query.in('danisman_id', advisorIds)
