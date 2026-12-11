@@ -91,6 +91,7 @@ test('anon uygulama tablolarını, satış view’ını ve ofis RPC’lerini oku
     assert.equal(error?.code, '42501', table)
   }
   for (const [rpc, args] of [
+    ['gosterimleri_kaydet', { p_musteri: customerB, p_tarih: new Date().toISOString(), p_takip_tarihi: null, p_notlar: null, p_evler: [] }],
     ['danisman_satislarim'], ['kazanc_ozeti'], ['broker_varsayilan_payi'],
     ['gosterim_portfoyleri', { p_danisman: null, p_arama: '', p_satilanlar: false }],
     ['satis_duzeltme_gecmisim', { p_satis: randomUUID() }],
@@ -411,5 +412,40 @@ test('oturum için gereken profil sütunları okunur ve komisyon sütunu korumal
     assert.equal(profile.aktif, true)
     assert.equal((await ownProfile('*')).error?.code, '42501')
     assert.equal((await ownProfile('varsayilan_danisman_payi_yuzde')).error?.code, '42501')
+  }
+})
+
+test('çoklu gösterim RPC atomik çalışır, RLS uygular ve bir hatırlatma açar', async () => {
+  const own = { portfoy_id: property, ilgi: 4, sonuc: 'begendi' }
+  const outside = { disaridan_adres: 'Dış adres', ilgi: 2, sonuc: 'teklif_verdi', teklif_tutari: 1200000 }
+  const note = randomUUID()
+  const date = '2045-04-11T10:00:00Z'
+  const followUp = '2045-04-12'
+  const args = { p_musteri: customerB, p_tarih: date, p_takip_tarihi: followUp, p_notlar: note }
+  const save = (homes, overrides = {}) => advisor.rpc('gosterimleri_kaydet', { ...args, p_evler: homes, ...overrides })
+  const showings = () => broker.from('gosterimler').select('id,takip_tarihi,ilgi,sonuc,teklif_tutari')
+    .eq('notlar', note).order('ziyaret_sirasi')
+  const tasks = () => broker.from('gorevler').select('id,baslik,portfoy_id').eq('musteri_id', customerB).eq('tarih', followUp)
+  const previousFollowUp = success(await broker.from('musteriler').select('sonraki_takip').eq('id', customerB).single())
+  try {
+    assert.equal((await save([own, { ...outside, ilgi: 0 }])).error?.code, '23514')
+    assert.equal((await save([own, outside], { p_musteri: customerA })).error?.code, '42501')
+    assert.equal((await save([own, own])).error?.code, '22023')
+    assert.equal((await save(Array(11).fill(outside))).error?.code, '22023')
+    assert.deepEqual(success(await showings()), [])
+    assert.deepEqual(success(await tasks()), [])
+    const firstId = success(await save([own, outside]))
+    const rows = success(await showings())
+    assert.equal(rows.length, 2)
+    assert.deepEqual(rows[0], { id: firstId, takip_tarihi: followUp, ilgi: 4, sonuc: 'begendi', teklif_tutari: null })
+    assert.deepEqual(rows[1], { id: rows[1].id, takip_tarihi: null, ilgi: 2, sonuc: 'teklif_verdi', teklif_tutari: 1200000 })
+    const reminders = success(await tasks())
+    assert.equal(reminders.length, 1)
+    assert.equal(reminders[0].baslik, 'Ofis Müşterisi – gösterim dönüşü (2 ev)')
+    assert.equal(reminders[0].portfoy_id, property)
+  } finally {
+    for (const task of success(await tasks())) success(await broker.from('gorevler').delete().eq('id', task.id))
+    success(await broker.from('gosterimler').delete().eq('notlar', note))
+    success(await broker.from('musteriler').update(previousFollowUp).eq('id', customerB))
   }
 })

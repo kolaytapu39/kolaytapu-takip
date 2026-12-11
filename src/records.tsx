@@ -1,3 +1,4 @@
+import { CustomerShowingHistory } from './showing-history'
 import { WhatsAppButton } from './whatsapp'
 import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -183,7 +184,6 @@ export function CustomerPage({ edit = false, profile }: { edit?: boolean; profil
 
 function CustomerRecord({ id, edit, profile }: { id: string; edit: boolean; profile: Profile }) {
   const load = useCallback(() => api.getCustomer(id), [id])
-  const history = useCallback((offset: number) => api.officeShowings({ customer: id }, offset), [id])
   const { data: row, error } = useQuery(load)
   if (!row) return <Notice error={Boolean(error)}>{error ?? 'Müşteri yükleniyor…'}</Notice>
   if (edit) return <CustomerForm row={row} profile={profile} />
@@ -204,8 +204,7 @@ function CustomerRecord({ id, edit, profile }: { id: string; edit: boolean; prof
       ]} />
     </section>
     <section><h2>Gösterim geçmişi</h2>
-      <PagedList load={history} empty="Bu müşteri için henüz gösterim kaydı yok." render={showing =>
-        <ShowingRow key={showing.id} showing={showing} context="customer" />} />
+      <CustomerShowingHistory customerId={id} />
     </section>
     {profile.rol === 'broker' && <DeleteButton table="musteriler" id={id} path="/musteriler" />}
   </>

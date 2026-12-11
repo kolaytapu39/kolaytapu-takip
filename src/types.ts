@@ -88,7 +88,10 @@ export interface ShowingInput {
   notlar: string | null
 }
 
+export type ShowingHomeInput = Pick<ShowingInput, 'portfoy_id' | 'disaridan_adres' | 'ilgi' | 'sonuc' | 'teklif_tutari'>
+
 export interface Showing extends ShowingInput {
+  ziyaret_id?: string | null
   id: string
   danisman_id: string
   musteri: Pick<Customer, 'id' | 'ad_soyad'> | null

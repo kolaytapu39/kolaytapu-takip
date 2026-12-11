@@ -1,3 +1,5 @@
+import { ShowingVisitDetails } from './showing-history'
+import { groupShowingVisits } from './lib/showing-visit'
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { Field, Notice, showingPath, useQuery } from './components'
@@ -139,7 +141,10 @@ function CalendarDay({ date, advisorIds }: { date: string; advisorIds: string[] 
     {groups.size === 0 ? <Notice>Bu gün için gösterim kaydı yok.</Notice> : <div className="calendar-groups">
       {[...groups].sort(([, a], [, b]) => a.name.localeCompare(b.name, 'tr-TR')).map(([id, group]) => <section className="panel" key={id}>
         <h2>{group.name} <span className="calendar-badge">{group.rows.length}</span></h2>
-        <CalendarRows rows={group.rows} render={row => <ShowingRow row={row} />} />
+        <CalendarRows rows={groupShowingVisits(group.rows)} render={({ rows }) => rows.length === 1
+          ? <ShowingRow row={rows[0]} /> : <ShowingVisitDetails rows={rows} time={displayTime(rows[0].tarih)}>
+            <ul className="calendar-rows">{rows.map(row => <li key={row.id}><ShowingRow row={row} /></li>)}</ul>
+          </ShowingVisitDetails>} />
       </section>)}
     </div>}
     {presentations.length > 0 && <section className="panel calendar-presentations">

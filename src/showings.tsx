@@ -3,13 +3,16 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import * as api from './lib/api'
 import { day, displayDate, listingTitle, localDateTime, money, outcomes, phoneMask, propertyStatuses } from './lib/format'
 import { ChoiceGroup, Details, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, SelectionSheet, ShowingRow, useQuery, useSave } from './components'
+import { Icon } from './icon'
+import { maxVisitHomes, saveShowingLabel } from './lib/showing-visit'
+import { formatWhatsAppHomes } from './lib/whatsapp-template'
 import { PropertyCover } from './property-card'
 import { MyPerformance } from './dashboard'
 import { CalendarTodayCard } from './calendar'
 import { DeleteButton } from './records'
 import { FollowUpCard } from './follow-ups'
 import { WhatsAppButton } from './whatsapp'
-import type { OfficeShowing, Profile, Showing, ShowingPropertySort, Outcome } from './types'
+import type { OfficeShowing, Profile, Showing, ShowingPropertySort, ShowingHomeInput, Outcome } from './types'
 
 export function DailyActivity({ profile, today, refreshCount }: {
   profile: Profile; today: string; refreshCount: () => void
@@ -27,18 +30,29 @@ export function DailyActivity({ profile, today, refreshCount }: {
 
 export function ShowingSaved({ profile }: { profile: Profile }) {
   const { id } = useParams()
+  const [params] = useSearchParams()
+  const edited = params.get('duzenlendi') === '1'
   const load = useCallback(async () => {
     if (!id) throw new Error('Gösterim bulunamadı.')
     const showing = await api.getShowing(id, profile.id)
     if (!showing) throw new Error('Gösterim bulunamadı veya erişim izniniz yok.')
-    return api.getWhatsAppContact(showing.musteri_id)
-  }, [id, profile.id])
-  const { data: contact, error } = useQuery(load)
+    const homes = !edited && showing.ziyaret_id
+      ? api.showingVisitHomes(showing.ziyaret_id, showing.musteri_id, profile.id)
+      : Promise.resolve([showing])
+    const [contact, rows] = await Promise.all([api.getWhatsAppContact(showing.musteri_id), homes])
+    const titles = rows.flatMap(home => home.portfoy ? [listingTitle(home.portfoy.baslik)] : home.disaridan_adres ? [home.disaridan_adres] : [])
+    return {
+      contact: contact && { ...contact, son_gosterilen_portfoy: formatWhatsAppHomes(titles) },
+      count: rows.length,
+    }
+  }, [edited, id, profile.id])
+  const { data, error } = useQuery(load)
+  const contact = data?.contact
   return <>
-    <Heading title="Gösterim kaydedildi" />
+    <Heading title={data && data.count > 1 ? data.count + ' gösterim kaydedildi' : 'Gösterim kaydedildi'} />
     <section className="panel">
       {error && <Notice error>{error}</Notice>}
-      {contact === undefined && !error && <Notice>Yükleniyor…</Notice>}
+      {!data && !error && <Notice>Yükleniyor…</Notice>}
       {contact && <p>{contact.ad_soyad}</p>}
       <div className="actions">
         {contact && <WhatsAppButton contact={contact} advisorName={profile.ad_soyad} />}
@@ -93,9 +107,26 @@ function ShowingSummary({ row }: { row: OfficeShowing }) {
 }
 
 interface Selection { id: string; label: string; cover?: string | null; meta?: string }
+interface VisitHome {
+  key: number
+  property: Selection | null
+  address: string
+  interest: string
+  outcome: Outcome | ''
+  offer: string
+}
+
+const interestLevels = { 1: 'Yok', 2: 'Az', 3: 'Orta', 4: 'İyi', 5: 'Çok' }
+
+function homeIsIncomplete(home: VisitHome) {
+  return !(home.property || home.address.trim()) || !home.interest || !home.outcome
+}
 
 function ShowingForm({ row, profile }: { row?: Showing; profile: Profile }) {
   const [propertyPickerOpen, setPropertyPickerOpen] = useState(false)
+  const nextHomeKey = useRef(0)
+  const [homes, setHomes] = useState<VisitHome[]>([])
+  const [validationAttempted, setValidationAttempted] = useState(false)
   const [customerPickerOpen, setCustomerPickerOpen] = useState(false)
   const openPropertyPicker = () => setPropertyPickerOpen(true)
   const openCustomerPicker = () => setCustomerPickerOpen(true)
@@ -110,13 +141,36 @@ function ShowingForm({ row, profile }: { row?: Showing; profile: Profile }) {
   const [reminder, setReminder] = useState(Boolean(row?.takip_tarihi))
   const [preset, setPreset] = useState(row?.takip_tarihi ? 'custom' : '')
   const [followUp, setFollowUp] = useState(row?.takip_tarihi ?? '')
+  const [initialDate] = useState(() => localDateTime(row ? new Date(row.tarih) : undefined))
+
+  function addHome(selection: Selection | null) {
+    const home: VisitHome = { key: nextHomeKey.current++, property: selection, address: '', interest: '', outcome: '', offer: '' }
+    setHomes(previous => previous.length >= maxVisitHomes || (selection && previous.some(item => item.property?.id === selection.id))
+      ? previous : [...previous, home])
+    setPropertyPickerOpen(false)
+  }
+
+  function updateHome(key: number, values: Partial<VisitHome>) {
+    setHomes(previous => previous.map(home => home.key === key ? { ...home, ...values } : home))
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     const form = event.currentTarget
     const v = formValues(event)
+    if (save.busy) return
     void save.run(async () => {
-      if (locationMode === 'portfolio' && !property) throw new Error('Bir portföy seçin.')
-      if (locationMode === 'outside' && !v.text('disaridan_adres')) throw new Error('Ofis dışı adresi girin.')
+      if (row) {
+        if (locationMode === 'portfolio' && !property) throw new Error('Bir portföy seçin.')
+        if (locationMode === 'outside' && !v.text('disaridan_adres')) throw new Error('Ofis dışı adresi girin.')
+      } else {
+        if (!homes.length) throw new Error('En az bir ev ekleyin.')
+        const incomplete = homes.find(homeIsIncomplete)
+        if (incomplete) {
+          setValidationAttempted(true)
+          form.querySelector<HTMLElement>('#gosterim-evi-' + incomplete.key)?.focus()
+          throw new Error('Her ev için adres veya portföy, ilgi ve sonuç bilgilerini tamamlayın.')
+        }
+      }
       if (customerMode === 'existing' && !customer) throw new Error('Bir müşteri seçin.')
       if (reminder && !followUp) throw new Error('Hatırlatma için tarih seçin.')
       const date = new Date(v.text('tarih') + ':00+03:00')
@@ -133,13 +187,21 @@ function ShowingForm({ row, profile }: { row?: Showing; profile: Profile }) {
         setCustomer(selectedCustomer)
         setCustomerMode('existing')
       }
-      const { id } = await api.saveShowing({
-        musteri_id: selectedCustomer!.id, portfoy_id: locationMode === 'portfolio' ? property!.id : null,
-        disaridan_adres: v.optional('disaridan_adres'), tarih: date.toISOString(), ilgi: Number(interest), sonuc: outcome,
-        musteri_yorumu: v.optional('musteri_yorumu'), teklif_tutari: v.number('teklif_tutari'), takip_tarihi: reminder ? followUp : null,
-        notlar: v.optional('notlar'),
-      }, row?.id)
-      navigate(`/gosterim/${id}/kaydedildi`, { replace: true })
+      const shared = {
+        musteri_id: selectedCustomer!.id, tarih: date.toISOString(),
+        takip_tarihi: reminder ? followUp : null, notlar: v.optional('notlar'),
+      }
+      const { id } = row ? await api.saveShowing({
+        ...shared, portfoy_id: locationMode === 'portfolio' ? property!.id : null,
+        disaridan_adres: v.optional('disaridan_adres'), ilgi: Number(interest), sonuc: outcome,
+        musteri_yorumu: v.optional('musteri_yorumu'), teklif_tutari: v.number('teklif_tutari'),
+      }, row.id) : await api.saveShowingVisit(shared, homes.map((home): ShowingHomeInput => ({
+        portfoy_id: home.property?.id ?? null, disaridan_adres: home.property ? null : home.address.trim(),
+        ilgi: Number(home.interest), sonuc: home.outcome as Outcome,
+        teklif_tutari: home.outcome === 'teklif_verdi' && home.offer ? Number(home.offer) : null,
+      })))
+      const savedPath = `/gosterim/${id}/kaydedildi`
+      navigate(row ? savedPath + '?duzenlendi=1' : savedPath, { replace: true })
     })
   }
 
@@ -153,23 +215,38 @@ function ShowingForm({ row, profile }: { row?: Showing; profile: Profile }) {
         </> : customer ? <SelectionLabel selection={customer} change={openCustomerPicker} /> :
           <button type="button" className="secondary justify-self-start" aria-haspopup="dialog" onClick={openCustomerPicker}>Müşteri seç</button>}
       </section>
-      <section className="panel form">
+      {row ? <section className="panel form">
         {property && locationMode === 'portfolio' ? <h2>Gösterilen ev</h2>
           : <ChoiceGroup legend="Gösterilen ev" items={{ portfolio: 'Portföy', outside: 'Ofis dışı ev' }}
             selected={locationMode} choose={setLocationMode} segment />}
-        {locationMode === 'outside' ? <Field label="Ofis dışı adres" name="disaridan_adres" defaultValue={row?.disaridan_adres ?? ''} required /> :
+        {locationMode === 'outside' ? <Field label="Ofis dışı adres" name="disaridan_adres" defaultValue={row.disaridan_adres ?? ''} required /> :
           property ? <SelectionLabel selection={property} property change={openPropertyPicker} /> :
             <button type="button" className="secondary justify-self-start" aria-haspopup="dialog" onClick={openPropertyPicker}>Portföy seç</button>}
-      </section>
-      <section className="panel form">
-        <ChoiceGroup legend="Müşterinin ilgisi" items={{ 1: 'Yok', 2: 'Az', 3: 'Orta', 4: 'İyi', 5: 'Çok' }} segment selected={interest} choose={setInterest} />
+        <ChoiceGroup legend="Müşterinin ilgisi" items={interestLevels} segment selected={interest} choose={setInterest} />
         <ChoiceGroup legend="Sonuç" items={outcomes} selected={outcome} choose={value => setOutcome(value as Outcome)} />
-        {outcome === 'teklif_verdi' && <Field label="Teklif tutarı (TL)" name="teklif_tutari" type="number" min="0" step="any" defaultValue={row?.teklif_tutari ?? ''} />}
+        {outcome === 'teklif_verdi' && <Field label="Teklif tutarı (TL)" name="teklif_tutari" type="number" min="0" step="any" defaultValue={row.teklif_tutari ?? ''} />}
+      </section> : <section className="panel form">
+        <h2>Gösterilen ev</h2>
+        {homes.length > 0 ? <>
+          <ul className="form">
+            {homes.map(home => <VisitHomeCard key={home.key} home={home} validate={validationAttempted}
+              update={values => updateHome(home.key, values)}
+              remove={() => setHomes(previous => previous.filter(item => item.key !== home.key))} />)}
+          </ul>
+          <button type="button" className="secondary justify-self-start" aria-haspopup="dialog"
+            disabled={homes.length >= maxVisitHomes} onClick={openPropertyPicker}>+ Başka ev ekle</button>
+          {homes.length === maxVisitHomes && <p className="muted">Bir ziyarette en fazla {maxVisitHomes} ev ekleyebilirsiniz.</p>}
+        </> : <div className="actions">
+          <button type="button" className="secondary" aria-haspopup="dialog" onClick={openPropertyPicker}>Portföy seç</button>
+          <button type="button" className="secondary" onClick={() => addHome(null)}>Ofis dışı ev</button>
+        </div>}
+      </section>}
+      <section className="panel form">
         <label>Not (isteğe bağlı)<textarea name="notlar" defaultValue={row?.notlar ?? ''} /></label>
         <details className="form">
           <summary>+ Ayrıntılar</summary>
-          <label>Müşteri yorumu<textarea name="musteri_yorumu" defaultValue={row?.musteri_yorumu ?? ''} /></label>
-          <Field label="Gösterim tarihi ve saati (Türkiye)" name="tarih" type="datetime-local" defaultValue={localDateTime(row ? new Date(row.tarih) : undefined)} />
+          {row && <label>Müşteri yorumu<textarea name="musteri_yorumu" defaultValue={row.musteri_yorumu ?? ''} /></label>}
+          <Field label="Gösterim tarihi ve saati (Türkiye)" name="tarih" type="datetime-local" defaultValue={initialDate} />
         </details>
         <label className="switch-label"><input type="checkbox" role="switch" checked={reminder}
           onChange={event => setReminder(event.target.checked)} />{row ? 'Müşteri takibini planla' : 'Görev olarak hatırlat'}</label>
@@ -185,13 +262,16 @@ function ShowingForm({ row, profile }: { row?: Showing; profile: Profile }) {
         </>}
       </section>
       {save.error && <Notice error>{save.error}</Notice>}
-      <div className="save-bar"><button className="primary" disabled={save.busy}>{save.busy ? 'Kaydediliyor…' : 'Gösterimi kaydet'}</button></div>
+      <div className="save-bar"><button className="primary" disabled={save.busy}>{save.busy ? 'Kaydediliyor…' : saveShowingLabel(homes.length)}</button></div>
     </form>
     <SelectionSheet title="Ev seç" fullHeight open={propertyPickerOpen} onClose={() => setPropertyPickerOpen(false)}>
-      <ShowingPropertyOptions profile={profile} select={selection => {
-        setProperty(selection)
-        setPropertyPickerOpen(false)
-      }} />
+      <ShowingPropertyOptions profile={profile} selectedIds={homes.flatMap(home => home.property ? [home.property.id] : [])}
+        addOutside={row ? undefined : () => addHome(null)} select={selection => {
+          if (row) {
+            setProperty(selection)
+            setPropertyPickerOpen(false)
+          } else addHome(selection)
+        }} />
     </SelectionSheet>
     <SelectionSheet title="Müşteri seç" open={customerPickerOpen} onClose={() => setCustomerPickerOpen(false)}>
       <ShowingCustomerOptions select={selection => {
@@ -200,6 +280,33 @@ function ShowingForm({ row, profile }: { row?: Showing; profile: Profile }) {
       }} />
     </SelectionSheet>
   </>
+}
+
+function VisitHomeCard({ home, validate, update, remove }: {
+  home: VisitHome; validate: boolean; update: (values: Partial<VisitHome>) => void; remove: () => void
+}) {
+  const title = home.property?.label ?? (home.address.trim() || 'Ofis dışı ev')
+  const invalid = validate && homeIsIncomplete(home)
+  return <li id={'gosterim-evi-' + home.key} tabIndex={-1} className="form showing-home" data-invalid={invalid}>
+    <div className="showing-property-option">
+      <PropertyCover path={home.property?.cover} />
+      <span className="selection-sheet-text">
+        <strong title={title}>{title}</strong>
+        {home.property?.meta && <small className="muted">{home.property.meta}</small>}
+      </span>
+      <button type="button" className="danger icon-button" aria-label={'Kaldır · ' + title} onClick={remove}>
+        <Icon path="M6 6l12 12M18 6 6 18" />
+      </button>
+    </div>
+    {!home.property && <Field label="Ofis dışı adres" value={home.address} aria-required="true"
+      aria-invalid={validate && !home.address.trim()} onChange={event => update({ address: event.target.value })} />}
+    <ChoiceGroup legend="İlgi" items={interestLevels} segment selected={home.interest} invalid={validate && !home.interest}
+      choose={value => update({ interest: value })} />
+    <ChoiceGroup legend="Sonuç" items={outcomes} selected={home.outcome} invalid={validate && !home.outcome}
+      choose={value => update({ outcome: value as Outcome })} />
+    {home.outcome === 'teklif_verdi' && <Field label="Teklif tutarı (TL)" type="number" min="0" step="any"
+      value={home.offer} onChange={event => update({ offer: event.target.value })} />}
+  </li>
 }
 
 const propertySorts = {
@@ -233,7 +340,9 @@ function ShowingCustomerOptions({ select }: { select: (selection: Selection) => 
   </>
 }
 
-function ShowingPropertyOptions({ profile, select }: { profile: Profile; select: (selection: Selection) => void }) {
+function ShowingPropertyOptions({ profile, select, selectedIds, addOutside }: {
+  profile: Profile; select: (selection: Selection) => void; selectedIds: string[]; addOutside?: () => void
+}) {
   const prefix = 'kolaytapu:gosterim-portfoy:' + profile.id + ':'
   const [advisor, setAdvisor] = useState(() => propertyPickerPreference(prefix + 'advisor', 'mine'))
   const [sort, setSort] = useState<ShowingPropertySort>(() => {
@@ -277,17 +386,23 @@ function ShowingPropertyOptions({ profile, select }: { profile: Profile; select:
           const label = listingTitle(row.baslik)
           const name = (row.sorumlu_id === profile.id ? profile.ad_soyad : names[row.sorumlu_id ?? ''])
             ?? row.ilan_danisman_adi ?? 'Danışman atanmamış'
-          const meta = [row.portfoy_no, row.fiyat === null ? 'Fiyat belirtilmemiş' : money(row.fiyat), name, row.durum !== 'aktif' ? propertyStatuses[row.durum] : null].filter(Boolean).join(' · ')
-          return <li key={row.id}><button type="button" onClick={() => select({ id: row.id, label, cover, meta })}>
+          const meta = row.portfoy_no + ' · ' + (row.fiyat === null ? 'Fiyat belirtilmemiş' : money(row.fiyat))
+          const optionMeta = [meta, name, row.durum !== 'aktif' ? propertyStatuses[row.durum] : null].filter(Boolean).join(' · ')
+          const selected = selectedIds.includes(row.id)
+          return <li key={row.id}><button type="button" disabled={selected} onClick={() => select({ id: row.id, label, cover, meta })}>
             <span className={'showing-property-option' + (row.durum === 'aktif' ? '' : ' is-closed')}>
               <PropertyCover path={cover} />
-              <span className="selection-sheet-text"><strong>{label}</strong><small className="muted">{meta}</small></span>
+              <span className="selection-sheet-text"><strong>{label}</strong><small className="muted">{optionMeta}</small></span>
+              {selected && <span className="showing-home-selected"><span aria-hidden="true">✓</span> Seçili</span>}
             </span>
           </button></li>
         }} />
       <label className="switch-label"><input type="checkbox" role="switch" checked={sold}
         onChange={event => setSold(event.target.checked)} />Satılanları da göster</label>
     </div>
+    {addOutside && <div className="selection-sheet-footer">
+      <button type="button" className="secondary" onClick={addOutside}>Ofis dışı ev</button>
+    </div>}
   </>
 }
 

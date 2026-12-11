@@ -8,3 +8,9 @@ export function fillWhatsAppTemplate(template: string, contact: Pick<WhatsAppCon
   }
   return template.replace(/\{(musteri|danisman|portfoy)\}/g, (_, key: string) => values[key])
 }
+
+const turkishList = new Intl.ListFormat('tr-TR', { type: 'conjunction' })
+
+export function formatWhatsAppHomes(homes: string[]) {
+  return homes.length ? turkishList.format(homes) : null
+}
