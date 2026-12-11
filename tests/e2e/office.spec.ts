@@ -848,7 +848,7 @@ test.describe('mobil çoklu gösterim', () => {
         await page.reload()
         await page.getByRole('button', { name: 'WhatsApp', exact: true }).click()
         await page.getByRole('button', { name: 'Gösterim sonrası', exact: true }).click()
-        await expect(page.getByLabel('Mesaj')).toHaveValue(new RegExp(titles[0] + ', ' + titles[2] + ' ve ' + outsideAddress))
+        await expect(page.getByRole('textbox', { name: 'Mesaj', exact: true })).toHaveValue(new RegExp(titles[0] + ', ' + titles[2] + ' ve ' + outsideAddress))
 
         const title = customerName + ' · 3 ev'
         await page.goto('/takvim?gun=' + date + '&gorunum=gun')
@@ -856,7 +856,7 @@ test.describe('mobil çoklu gösterim', () => {
         await page.getByText(title, { exact: true }).click()
         await expect(page.getByText(outsideAddress, { exact: true })).toBeVisible()
         await expect(page.getByText(titles[1], { exact: true })).toHaveCount(0)
-        await expect(page.getByLabel('Gün özeti').locator('div').filter({ hasText: /^Gösterim3$/ }).locator('dd')).toHaveText('3')
+        await expect(page.getByLabel('Gün özeti').locator('dt').getByText('Gösterim', { exact: true }).locator('xpath=following-sibling::dd')).toHaveText('3')
         await checkOverflow()
 
         await page.goto('/musteriler/' + customer!.id)
