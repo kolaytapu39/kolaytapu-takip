@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { earningsByOperation, earningsChange, earningsMonths, earningsPeriods } from '../../src/lib/earnings'
+import { earningsByOperation, earningsChange, earningsMonths, earningsPeriods, expectedEarningsMonths } from '../../src/lib/earnings'
 import { istanbulDay, monthRange } from '../../src/lib/format'
 
 it('Son 12 ay aralığı mevcut ayı ve önceki 11 ayı kapsar', () => {
@@ -44,4 +44,13 @@ it('artışı, azalışı ve sıfır tabanını hesaplar', () => {
   expect(earningsChange(0, 100)).toBe(-100)
   expect(earningsChange(0, 0)).toBe(0)
   expect(earningsChange(50, 0)).toBeNull()
+})
+
+it('beklenen işlemlerin aylarını yıl geçişinde sıralar ve sıfır hakedişli işlemi gösterir', () => {
+  const summary = [
+    { ay: '2027-01-01', beklenen: 150, beklenen_ofis_payi: null, beklenen_adet: 2 },
+    { ay: '2026-11-01', beklenen: 0, beklenen_ofis_payi: null, beklenen_adet: 0 },
+    { ay: '2026-12-01', beklenen: 0, beklenen_ofis_payi: null, beklenen_adet: 1 },
+  ]
+  expect(expectedEarningsMonths(summary)).toEqual([summary[2], summary[0]])
 })

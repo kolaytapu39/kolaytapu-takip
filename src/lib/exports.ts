@@ -142,8 +142,8 @@ export async function getAdvisorSaleExport(): Promise<ExportSheet> {
     file: 'Satis_ve_Kiralama',
     headers: ['Portföy', 'Alıcı / kiracı', 'İşlem tipi', 'Tutar (TL)', 'Kazancınız (TL)', 'Durum', 'Tamamlanma tarihi'],
     rows: rows.map(row => [
-      listingTitle(row.portfoy_baslik), row.musteri_adi, saleOperations[row.islem_tipi], row.tutar, row.danisman_hakedis,
-      row.islem_tipi === 'kiralama' && row.durum === 'tapu_bekleniyor' ? 'Sözleşme bekleniyor' : saleStatuses[row.durum],
+      listingTitle(row.portfoy_baslik), row.musteri_adi, saleOperations[row.islem_tipi], row.tutar, row.durum === 'tamamlandi' ? row.danisman_hakedis : null,
+      saleStatuses[row.durum],
       date(row.tamamlanma_tarihi),
     ]),
   }

@@ -42,5 +42,5 @@ it('danışman Excel dosyasına kiralama kazancını ve yalnız izinli sütunlar
   expect(sheet.headers).toEqual([
     'Portföy', 'Alıcı / kiracı', 'İşlem tipi', 'Tutar (TL)', 'Kazancınız (TL)', 'Durum', 'Tamamlanma tarihi',
   ])
-  expect(sheet.rows).toEqual([['Kiralık daire', 'Çağla', 'Kiralama', 12000, 3000, 'Tamamlandı', '01.01.2026 00:15']])
+  expect(sheet.rows).toEqual([['Kiralık daire', 'Çağla', 'Kiralama', 12000, 3000, 'Tahsil edildi', '01.01.2026 00:15']])
 })

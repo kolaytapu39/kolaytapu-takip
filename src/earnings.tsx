@@ -2,8 +2,8 @@ import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChoiceGroup, Details, Heading, Notice, PagedList, Select, useQuery } from './components'
 import * as api from './lib/api'
-import { earningsByOperation, earningsChange, earningsMonths, earningsPeriods } from './lib/earnings'
-import { day, money, monthRange, saleOperations } from './lib/format'
+import { earningsByOperation, earningsChange, earningsMonths, earningsPeriods, expectedEarningsMonths } from './lib/earnings'
+import { day, money, monthRange, shiftDay, saleOperations } from './lib/format'
 import { advisorEarnings, SaleBadge, SaleCorrectionHistory, saleTitle } from './sales'
 import type { Profile } from './types'
 
@@ -19,7 +19,7 @@ export function EarningsMenuCard() {
   const { data, error } = useQuery(loadThisMonth)
   return <Link className="panel record-link earnings-menu" to="/kazanclarim">
     <strong>Kazançlarım{data && ' · Bu ay ' + money(totalEarnings(data))}</strong>
-    {data ? data.pending > 0 && <span>Onay bekleyen {money(data.pending)}</span>
+    {data ? data.pending > 0 && <span>Onay bekleyen {data.pending}</span>
       : <span className="muted">{error ?? 'Kazanç özeti yükleniyor…'}</span>}
   </Link>
 }
@@ -34,6 +34,7 @@ export function Earnings({ profile }: { profile: Profile }) {
     <ChoiceGroup legend="Dönem" segment items={{ rolling: 'Son 12 ay', year: 'Bu yıl' }} selected={period} choose={setPeriod} />
     <EarningsPeriod key={JSON.stringify([period, advisor])} calendarYear={period === 'year'} advisor={advisor}
       broker={broker} />
+    <ExpectedEarnings key={advisor} advisor={advisor} broker={broker} />
     <PendingSales key={advisor} advisor={advisor} broker={broker} />
   </>
 }
@@ -66,14 +67,14 @@ function EarningsPeriod({ calendarYear, advisor, broker }: { calendarYear: boole
   const peak = max > 0 ? data.months.find(row => row.danisman_hakedis === max)?.ay : undefined
   return <>
     <section className="panel earnings-summary">
-      <h2>{broker ? 'Toplam danışman hakedişi' : 'Kazancınız'}</h2>
+      <h2>Kazanılan</h2>
       <strong className="earnings-total">{money(total)}</strong>
       <p>Satıştan {money(breakdown.sales)} · Kiralamadan {money(breakdown.rentals)}</p>
       <p className="earnings-change" data-direction={change === null ? 'none' : Math.sign(change)}>
         {change === null ? 'Önceki dönemde kazanç yok' :
           <>{change > 0 ? '↑ ' : change < 0 ? '↓ ' : ''}{(Math.abs(change) / 100).toLocaleString('tr-TR', { style: 'percent', maximumFractionDigits: 1 })} önceki döneme göre</>}
       </p>
-      {broker && !advisor && <p>Ofis payı <strong>{money(data.current.months.reduce((sum, row) => sum + (row.ofis_payi ?? 0), 0))}</strong></p>}
+      {broker && <p>Ofis payı <strong>{money(data.current.months.reduce((sum, row) => sum + (row.ofis_payi ?? 0), 0))}</strong></p>}
       <div className="earnings-chart" aria-label="Aylık kazanç grafiği" role="group">
         {data.months.map(row => <button key={row.ay} type="button" aria-pressed={row.ay === selected}
           aria-controls="monthly-sales" aria-label={monthName(row.ay) + ' · ' + money(row.danisman_hakedis)} onClick={() => select(row.ay)}>
@@ -111,6 +112,7 @@ function MonthlySales({ month, advisor, broker }: { month: string; advisor: stri
     <h2>{monthName(month)} satış ve kiralama işlemleri</h2>
     <PagedList load={load} empty="Bu ay tamamlanan işlem yok." render={sale => <li key={sale.id} className="record">
       <Link to={'/satislar/' + sale.id}><strong>{saleTitle(sale)}</strong></Link>
+      <SaleBadge sale={sale} />
       {'toplam_komisyon' in sale ? <Details entries={[
         ['İşlem', saleOperations[sale.islem_tipi]], ['Toplam komisyon', money(sale.toplam_komisyon)],
         ['Danışman payı', '%' + sale.danisman_payi_yuzde.toLocaleString('tr-TR')], ['Hakediş', money(sale.danisman_hakedis)],
@@ -134,4 +136,47 @@ export function PendingSales({ advisor = '', queue = false, broker }: { advisor?
       </Link>
     </li>} />
   </section>
+}
+
+function ExpectedEarnings({ advisor, broker }: { advisor: string; broker: boolean }) {
+  const { data, error } = useQuery(useCallback(() => api.earningsSummary(undefined, advisor || undefined), [advisor]))
+  const months = expectedEarningsMonths(data?.months ?? [])
+  const load = useCallback((offset: number) => api.sales({ expected: {}, advisor }, offset, broker), [advisor, broker])
+  return <section className="panel form">
+    <h2>Beklenen</h2>
+    {data ? months.length > 0 && <ul className="menu-group">
+      {months.map(row => <li key={row.ay} className="menu-row">
+        <span>{monthName(row.ay)} · {money(row.beklenen)} bekleniyor
+          {broker && <small className="muted">Ofis payı {money(row.beklenen_ofis_payi ?? 0)}</small>}
+        </span>
+      </li>)}
+    </ul> : <Notice error={Boolean(error)}>{error ?? 'Beklenen kazanç yükleniyor…'}</Notice>}
+    <PagedList load={load} empty="Beklenen işlem yok." render={sale => <li key={sale.id}>
+      <Link className="record record-link" to={'/satislar/' + sale.id}>
+        <strong>{saleTitle(sale)}</strong><SaleBadge sale={sale} />
+        <span>{advisorEarnings(sale.danisman_hakedis, sale.durum)}</span>
+      </Link>
+    </li>} />
+  </section>
+}
+
+export function Collections({ today }: { today: string }) {
+  const due = useCallback((offset: number) => api.sales({ expected: { end: shiftDay(today, 1) } }, offset, true), [today])
+  const upcoming = useCallback((offset: number) => api.sales({ expected: { after: today } }, offset, true), [today])
+  const { data: advisors, error } = useQuery(api.advisors)
+  return <>
+    <Heading title="Tahsilat bekleyenler" />
+    {error && <Notice error>{error}</Notice>}
+    {[{ title: 'Bugün ve gecikenler', load: due }, { title: 'Yaklaşanlar', load: upcoming }].map(({ title, load }) =>
+      <section key={title}>
+        <h2>{title}</h2>
+        <PagedList key={today} load={load} empty="İşlem yok." render={sale => <li key={sale.id}>
+          <Link className="record record-link" to={'/tahsilat-bekleyenler/' + sale.id}>
+            <strong>{saleTitle(sale)}</strong>
+            <span>{saleOperations[sale.islem_tipi]} · {'danisman_id' in sale ? advisors?.find(row => row.id === sale.danisman_id)?.ad_soyad ?? 'Danışman' : 'Danışman'}</span>
+            <SaleBadge sale={sale} />
+          </Link>
+        </li>} />
+      </section>)}
+  </>
 }

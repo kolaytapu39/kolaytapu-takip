@@ -1,18 +1,16 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import * as api from './lib/api'
-import { ChoiceGroup, Details, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, Select, useQuery, useSave } from './components'
+import { ChoiceGroup, Details, Field, formValues, Heading, Notice, PagedList, PhoneField, Search, Select, SelectionSheet, useQuery, useSave } from './components'
 import { PropertyCardContent, PropertyCover, propertyAdvisor } from './property-card'
-import { displayDate, editableSaleStatuses, listingTitle, money, monthRange, phoneMask, saleFinancialLabels, saleOperations, saleStatuses } from './lib/format'
+import { day, displayDate, shiftDay, listingTitle, money, monthRange, phoneMask, saleFinancialLabels, saleOperations, saleStatuses } from './lib/format'
+import { ShowingPropertyOptions } from './showings'
 import type { Profile, PropertyWithListing, Sale, SaleApprovalValues, SaleFinancialField, SaleInput, SaleStatus, VisibleSale } from './types'
 
-function operationStatuses(operation: SaleInput['islem_tipi']) {
-  return operation === 'kiralama' ? { ...editableSaleStatuses, tapu_bekleniyor: 'Sözleşme bekleniyor' } : editableSaleStatuses
-}
-
 export function SaleBadge({ sale }: { sale: VisibleSale }) {
-  const { durum, islem_tipi } = sale
-  return <span className="sale-badge" data-status={durum}>{durum === 'tamamlandi' ? saleStatuses[durum] : operationStatuses(islem_tipi)[durum]}</span>
+  return <span className="sale-badge" data-status={sale.durum}>
+    {saleStatuses[sale.durum]}{sale.durum === 'onaylandi' && sale.beklenen_tarih && ' · ' + displayDate(sale.beklenen_tarih)}
+  </span>
 }
 
 export function saleTitle(sale: VisibleSale) {
@@ -20,7 +18,7 @@ export function saleTitle(sale: VisibleSale) {
 }
 
 export function advisorEarnings(earnings: number | null, status: SaleStatus) {
-  if (earnings !== null) return 'Kazancınız ' + money(earnings)
+  if (earnings !== null) return (status === 'onaylandi' ? 'Beklenen hakediş ' : 'Kazancınız ') + money(earnings)
   return status === 'iptal' ? 'Kazancınız ' + money(0) : 'Kazancınız onaydan sonra belirlenecek'
 }
 
@@ -76,21 +74,22 @@ function SalesMonth({ profile }: { profile: Profile }) {
   </section>
 }
 
-export function SalePage({ profile, edit, approve }: { profile: Profile; edit?: boolean; approve?: boolean }) {
+export function SalePage({ profile, edit, approve, collect }: { profile: Profile; edit?: boolean; approve?: boolean; collect?: boolean }) {
   const { id } = useParams()
-  return id ? <ExistingSale key={JSON.stringify([id, edit, approve])} id={id} profile={profile} edit={edit} approve={approve} /> : <SaleForm profile={profile} />
+  return id ? <ExistingSale key={JSON.stringify([id, edit, approve, collect])} id={id} profile={profile} edit={edit} approve={approve} collect={collect} /> : <SaleForm profile={profile} />
 }
 
-function ExistingSale({ id, profile, edit, approve }: { id: string; profile: Profile; edit?: boolean; approve?: boolean }) {
+function ExistingSale({ id, profile, edit, approve, collect }: { id: string; profile: Profile; edit?: boolean; approve?: boolean; collect?: boolean }) {
   const broker = profile.rol === 'broker'
   const load = useCallback(() => api.getSale(id, broker), [id, broker])
   const { data: sale, error } = useQuery(load)
   const { data: advisors, error: advisorError } = useQuery(api.advisors)
   if (!sale) return <Notice error={Boolean(error)}>{error ?? 'Satış yükleniyor…'}</Notice>
   const completed = sale.durum === 'tamamlandi'
-  const pending = sale.durum === 'kapora' || sale.durum === 'tapu_bekleniyor'
-  const canEdit = !completed && (broker || sale.musteri !== null)
+  const pending = sale.durum === 'onay_bekliyor'
+  const canEdit = pending && (broker || sale.musteri !== null)
   if ('toplam_komisyon' in sale && ((edit && completed) || (approve && pending))) return <SaleReview sale={sale} correction={completed} />
+  if (collect && sale.durum === 'onaylandi' && 'toplam_komisyon' in sale) return <SaleReview sale={sale} correction={false} collect />
   if (edit && canEdit) return <SaleForm profile={profile} sale={sale} />
   return <>
     <Heading title={sale.islem_tipi === 'kiralama' ? 'Kiralama detayı' : 'Satış detayı'}>
@@ -109,12 +108,15 @@ function ExistingSale({ id, profile, edit, approve }: { id: string; profile: Pro
         ...('toplam_komisyon' in sale ? brokerSaleDetails(sale) : []),
         ['Kapora tarihi', sale.kapora_tarihi && displayDate(sale.kapora_tarihi)],
         [contractDateLabel(sale.islem_tipi), sale.tapu_tarihi && displayDate(sale.tapu_tarihi)],
+        ['Beklenen ' + contractDateLabel(sale.islem_tipi).toLocaleLowerCase('tr-TR'), sale.beklenen_tarih && displayDate(sale.beklenen_tarih)],
+        ['Tahsil tarihi', sale.tahsil_tarihi && displayDate(sale.tahsil_tarihi)],
         ['Tamamlanma tarihi', sale.tamamlanma_tarihi && displayDate(sale.tamamlanma_tarihi)], ['Not', sale.notlar],
       ]} />
     </section>
     {!('toplam_komisyon' in sale) && <p>{advisorEarnings(sale.danisman_hakedis, sale.durum)}</p>}
     {completed && (broker || ('duzeltildi' in sale && sale.duzeltildi)) && <SaleCorrectionHistory id={id} broker={broker} />}
     {broker && pending && <Link className="primary" to={'/onay-bekleyenler/' + id}>Onayı incele</Link>}
+    {broker && sale.durum === 'onaylandi' && <Link className="primary" to={'/tahsilat-bekleyenler/' + id}>Tahsilatı incele</Link>}
     <Link className="secondary" to="/satislar">Satış ve kiralamaya dön</Link>
   </>
 }
@@ -142,7 +144,7 @@ function SaleForm({ profile, sale }: { profile: Profile; sale?: VisibleSale }) {
   const [property, setProperty] = useState<PropertyWithListing | null>(sale?.portfoy ?? null)
   const [customer, setCustomer] = useState(sale?.musteri ?? null)
   const [customerMode, setCustomerMode] = useState('existing')
-  const [propertySearch, setPropertySearch] = useState('')
+  const [propertyPickerOpen, setPropertyPickerOpen] = useState(false)
   const [customerSearch, setCustomerSearch] = useState('')
   const [amount, setAmount] = useState(String(sale?.tutar ?? ''))
   const brokerSale = sale && 'toplam_komisyon' in sale ? sale : undefined
@@ -156,7 +158,6 @@ function SaleForm({ profile, sale }: { profile: Profile; sale?: VisibleSale }) {
   const enterCommission = broker || !sale
   const [buyerLabel, sellerLabel] = commissionLabels(operation)
   const total = Number(buyer) + Number(seller)
-  const loadProperties = useCallback((offset: number) => api.properties({ search: propertySearch }, offset), [propertySearch])
   const loadCustomers = useCallback((offset: number) => api.customers({ search: customerSearch }, offset), [customerSearch])
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -181,8 +182,9 @@ function SaleForm({ profile, sale }: { profile: Profile; sale?: VisibleSale }) {
         portfoy_id: property.id, musteri_id: selected.id, danisman_id: advisor,
         islem_tipi: operation, tutar: Number(amount),
         ...(enterCommission && { alici_komisyon: Number(buyer), satici_komisyon: Number(seller) }),
-        ...(broker && { danisman_payi_yuzde: Number(share) }), kapora_tarihi: values.optional('kapora_tarihi'), tapu_tarihi: values.optional('tapu_tarihi'),
-        durum: values.text('durum') as SaleStatus, notlar: values.optional('notlar'),
+        ...(broker && { danisman_payi_yuzde: Number(share) }), kapora_tarihi: values.optional('kapora_tarihi'), tapu_tarihi: sale?.tapu_tarihi ?? null,
+        beklenen_tarih: values.text('beklenen_tarih'),
+        durum: 'onay_bekliyor', notlar: values.optional('notlar'),
       }, broker, sale?.id)
       navigate('/satislar/' + id, { replace: true })
     })
@@ -195,15 +197,9 @@ function SaleForm({ profile, sale }: { profile: Profile; sale?: VisibleSale }) {
         <ChoiceGroup legend="İşlem tipi" items={saleOperations} segment selected={operation}
           choose={value => setOperationChoice(value === 'kiralama' ? 'kiralama' : 'satis')} />
         <section className="panel form"><h2>Portföy</h2>
-          {property ? <>
-            <PropertyCardContent row={property} advisor={propertyAdvisor(property, advisors)} />
-            <button type="button" className="secondary justify-self-start" onClick={() => setProperty(null)}>Portföyü değiştir</button>
-          </> : <>
-            <Search label="Portföy no, başlık veya mahalle ara" value={propertySearch} setValue={setPropertySearch} />
-            <PagedList key={propertySearch} interactive load={loadProperties} empty="Portföy bulunamadı." render={row =>
-              <li key={row.id}><button type="button" onClick={() => setProperty(row)}><PropertyCardContent row={row} advisor={propertyAdvisor(row, advisors)} /></button></li>
-            } />
-          </>}
+          {property && <PropertyCardContent row={property} advisor={propertyAdvisor(property, advisors)} />}
+          <button type="button" className="secondary justify-self-start" aria-haspopup="dialog"
+            onClick={() => setPropertyPickerOpen(true)}>{property ? 'Portföyü değiştir' : 'Portföy seç'}</button>
         </section>
         <section className="panel form">
           <ChoiceGroup legend={operation === 'kiralama' ? 'Kiracı' : 'Alıcı'} items={{ existing: 'Kayıtlı müşteri', new: 'Yeni müşteri' }}
@@ -238,15 +234,20 @@ function SaleForm({ profile, sale }: { profile: Profile; sale?: VisibleSale }) {
               ...Object.fromEntries((advisors ?? []).map(row => [row.id, row.ad_soyad])) }} />}
           <div className="fields">
             <Field label="Kapora tarihi" name="kapora_tarihi" type="date" defaultValue={sale?.kapora_tarihi ?? ''} />
-            <Field label={contractDateLabel(operation)} name="tapu_tarihi" type="date" defaultValue={sale?.tapu_tarihi ?? ''} />
+            <Field label={'Beklenen ' + contractDateLabel(operation).toLocaleLowerCase('tr-TR')} name="beklenen_tarih" type="date" required defaultValue={sale?.beklenen_tarih ?? ''} />
           </div>
-          <Select label="Durum" name="durum" options={operationStatuses(operation)} defaultValue={sale?.durum ?? 'kapora'} />
           <label>Not<textarea name="notlar" defaultValue={sale?.notlar ?? ''} /></label>
         </section>
       </fieldset>
       {save.error && <Notice error>{save.error}</Notice>}
       <button className="primary" disabled={save.busy}>{save.busy ? 'Kaydediliyor…' : operation === 'kiralama' ? 'Kiralamayı kaydet' : 'Satışı kaydet'}</button>
     </form>
+    <SelectionSheet title="Ev seç" fullHeight open={propertyPickerOpen} onClose={() => setPropertyPickerOpen(false)}>
+      <ShowingPropertyOptions profile={profile} selectedIds={property ? [property.id] : []} select={({ id }) => {
+        setPropertyPickerOpen(false)
+        void save.run(async () => setProperty(await api.saleProperty(id)))
+      }} />
+    </SelectionSheet>
   </>
 }
 
@@ -286,7 +287,9 @@ export function SaleCorrectionHistory({ id, broker }: { id: string; broker: bool
 
 const approvalFields: SaleFinancialField[] = ['tutar', 'alici_komisyon', 'satici_komisyon', 'danisman_payi_yuzde']
 
-function SaleReview({ sale, correction }: { sale: Sale; correction: boolean }) {
+function SaleReview({ sale, correction, collect = false }: { sale: Sale; correction: boolean; collect?: boolean }) {
+  const [action, setAction] = useState<'postpone' | 'cancel' | null>(null)
+  const today = day()
   const save = useSave()
   const navigate = useNavigate()
   const [values, setValues] = useState(() => ({
@@ -311,26 +314,38 @@ function SaleReview({ sale, correction }: { sale: Sale; correction: boolean }) {
         const amount = Number(values[field])
         if (amount !== sale[field]) change[field] = amount
       }
-      const date = fields.optional('tapu_tarihi')
-      const notes = fields.optional('notlar')
-      if (date !== sale.tapu_tarihi) change.tapu_tarihi = date
-      if (notes !== sale.notlar) change.notlar = notes
-      await api.reviewSale(sale.id, change, reason)
+      if (collect) {
+        await api.collectSale(sale.id, change, fields.text('tahsil_tarihi'))
+      } else {
+        if (correction) change.tapu_tarihi = fields.optional('tapu_tarihi')
+        else change.beklenen_tarih = fields.text('beklenen_tarih')
+        change.notlar = fields.optional('notlar')
+        await api.reviewSale(sale.id, change, reason)
+      }
       navigate('/satislar/' + sale.id, { replace: true })
     })
   }
 
   return <>
-    <Heading title={(sale.islem_tipi === 'kiralama' ? 'Kiralamayı' : 'Satışı') + (correction ? ' düzelt' : ' onayla')} />
+    <Heading title={collect ? 'Tahsilat' : (sale.islem_tipi === 'kiralama' ? 'Kiralamayı' : 'Satışı') + (correction ? ' düzelt' : ' onayla')} />
     <form className="form" onSubmit={submit}>
       <fieldset className="panel form" disabled={save.busy}>
         <h2>{listingTitle(sale.portfoy?.baslik ?? 'Portföy')}</h2>
+        {collect && <Details entries={[
+          ['Portföy no', sale.portfoy?.portfoy_no], ['Alıcı / kiracı', sale.musteri?.ad_soyad],
+          ['İşlem', saleOperations[sale.islem_tipi]],
+          ['Beklenen tarih', sale.beklenen_tarih && displayDate(sale.beklenen_tarih)],
+        ]} />}
         {approvalFields.map(field => <Field key={field}
           label={labels[field] + (field === 'danisman_payi_yuzde' ? ' (%)' : ' (TL)')}
           type="number" required min="0" max={field === 'danisman_payi_yuzde' ? '100' : undefined}
           step="any" value={values[field]} onChange={event => setValues({ ...values, [field]: event.target.value })} />)}
-        <Field label={contractDateLabel(sale.islem_tipi)} name="tapu_tarihi" type="date" defaultValue={sale.tapu_tarihi ?? ''} />
-        <label>Not<textarea name="notlar" defaultValue={sale.notlar ?? ''} /></label>
+        {collect ? <Field label="Tahsil tarihi" name="tahsil_tarihi" type="date" max={today} defaultValue={today} required /> : <>
+          {correction ? <Field label={contractDateLabel(sale.islem_tipi)} name="tapu_tarihi" type="date" defaultValue={sale.tapu_tarihi ?? ''} />
+            : <Field label={'Beklenen ' + contractDateLabel(sale.islem_tipi).toLocaleLowerCase('tr-TR')}
+              name="beklenen_tarih" type="date" defaultValue={sale.beklenen_tarih ?? ''} required />}
+          <label>Not<textarea name="notlar" defaultValue={sale.notlar ?? ''} /></label>
+        </>}
         {correction && <label>Gerekçe<textarea name="gerekce" minLength={3} maxLength={500} required /></label>}
         <div aria-live="polite"><Details entries={[
           ['Toplam komisyon', money(total)], ['Danışman hakedişi', money(earnings)], ['Ofis payı', money(total - earnings)],
@@ -338,8 +353,42 @@ function SaleReview({ sale, correction }: { sale: Sale; correction: boolean }) {
       </fieldset>
       {save.error && <Notice error>{save.error}</Notice>}
       <button className="primary" disabled={save.busy}>
-        {save.busy ? 'Kaydediliyor…' : correction ? 'Düzeltmeyi kaydet' : 'Onayla ve tamamla'}
+        {save.busy ? 'Kaydediliyor…' : correction ? 'Düzeltmeyi kaydet' : collect ? 'Tahsil edildi' : 'Onayla'}
       </button>
     </form>
+    {collect && <div className="flex flex-wrap gap-3">
+      <button className="secondary" type="button" disabled={save.busy} onClick={() => setAction('postpone')}>Ertele</button>
+      <button className="danger" type="button" disabled={save.busy} onClick={() => setAction('cancel')}>İptal</button>
+    </div>}
+    {action && <CollectionAction sale={sale} cancel={action === 'cancel'} close={() => setAction(null)} />}
   </>
+}
+
+function CollectionAction({ sale, cancel, close }: { sale: Sale; cancel: boolean; close: () => void }) {
+  const save = useSave()
+  const navigate = useNavigate()
+  return <SelectionSheet title={cancel ? 'İşlemi iptal et' : 'Tahsilatı ertele'} open onClose={close}>
+    <form className="form p-4" onSubmit={event => {
+      const fields = formValues(event)
+      void save.run(async () => {
+        if (cancel) await api.cancelSale(sale.id, fields.text('gerekce'))
+        else await api.postponeSale(sale.id, fields.text('tarih'), fields.optional('notlar'))
+        navigate('/tahsilat-bekleyenler', { replace: true })
+      })
+    }}>
+      {cancel ? <>
+        <p>{saleTitle(sale)} işlemi iptal edilsin mi?</p>
+        <label>Gerekçe<textarea name="gerekce" minLength={3} maxLength={500} required /></label>
+      </> : <>
+        <Field label="Yeni beklenen tarih" name="tarih" type="date"
+          min={sale.beklenen_tarih ? shiftDay(sale.beklenen_tarih, 1) : undefined} required />
+        <label>Not<textarea name="notlar" maxLength={500} /></label>
+      </>}
+      {save.error && <Notice error>{save.error}</Notice>}
+      <div className="flex flex-wrap gap-3">
+        <button type="button" className="secondary" onClick={close}>Vazgeç</button>
+        <button className={cancel ? 'danger' : 'secondary'} disabled={save.busy}>{cancel ? 'İptali onayla' : 'Ertelemeyi kaydet'}</button>
+      </div>
+    </form>
+  </SelectionSheet>
 }

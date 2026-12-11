@@ -9,7 +9,7 @@ import { CustomerPage, Customers, Properties, PropertyPage } from './records'
 import { Dashboard } from './dashboard'
 import { ExcelExport, OfficeUsers } from './broker-settings'
 import { OfficeExpenses } from './office-expenses'
-import { Earnings, EarningsMenuCard, PendingSales } from './earnings'
+import { Earnings, EarningsMenuCard, PendingSales, Collections } from './earnings'
 import { SalePage, Sales } from './sales'
 import { CalendarPage } from './calendar'
 import { ShowingPage, ShowingSaved, DailyActivity } from './showings'
@@ -56,9 +56,11 @@ function BottomNav({ taskCount }: { taskCount?: number | null }) {
 function BrokerMenu() {
   const { data, error } = useQuery(api.recentSystemErrorCount)
   const pending = useQuery(api.pendingSaleCount)
+  const collections = useQuery(api.dueCollectionCount)
   return <MenuGroup title="Broker" items={[
     ['/pano', 'Pano'], ['/satislar', 'Satış ve kiralama'], ['/giderler', 'Ofis giderleri'],
     ['/onay-bekleyenler', 'Onay bekleyenler', pending.error, pending.data],
+    ['/tahsilat-bekleyenler', 'Tahsilat bekleyenler', collections.error, collections.data],
     ['/sistem-hatalari', 'Sistem hataları', error ?? (data === undefined ? 'Özet yükleniyor…' : `Son 7 gün · ${data} hata`)],
   ]} />
 }
@@ -326,12 +328,13 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
   const [taskCounts, setTaskCounts] = useState<{ vadesi_gelen: number; yarin: number } | null>(null)
   useEffect(() => {
     let current = true
-    api.openTaskCounts(today).then(
+    const prepare = broker ? api.prepareCollectionTasks().catch(() => undefined) : Promise.resolve()
+    prepare.then(() => api.openTaskCounts(today)).then(
       value => { if (current) setTaskCounts(value) },
       () => { if (current) setTaskCounts(null) },
     )
     return () => { current = false }
-  }, [today, profile.id, countKey])
+  }, [today, profile.id, countKey, broker])
 
   useEffect(() => {
     const updateDay = () => setToday(day())
@@ -365,6 +368,8 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="musteriler/:id/duzenle" element={<CustomerPage edit profile={profile} />} />
         <Route path="kazanclarim" element={<Earnings profile={profile} />} />
         {broker && <Route path="onay-bekleyenler" element={<PendingSales queue broker />} />}
+        {broker && <Route path="tahsilat-bekleyenler" element={<Collections today={today} />} />}
+        {broker && <Route path="tahsilat-bekleyenler/:id" element={<SalePage profile={profile} collect />} />}
         {broker && <Route path="onay-bekleyenler/:id" element={<SalePage profile={profile} approve />} />}
         <Route path="satislar" element={<Sales profile={profile} />} />
         <Route path="satislar/yeni" element={<SalePage profile={profile} />} />

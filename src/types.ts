@@ -246,7 +246,7 @@ export interface CalendarDayCount {
   advisors: { id: string; name: string }[]
 }
 
-export type SaleStatus = 'kapora' | 'tapu_bekleniyor' | 'tamamlandi' | 'iptal'
+export type SaleStatus = 'onay_bekliyor' | 'onaylandi' | 'tamamlandi' | 'iptal'
 
 export interface SaleInput {
   portfoy_id: string
@@ -257,6 +257,7 @@ export interface SaleInput {
   alici_komisyon: number
   satici_komisyon: number
   danisman_payi_yuzde: number
+  beklenen_tarih: string | null
   kapora_tarihi: string | null
   tapu_tarihi: string | null
   durum: SaleStatus
@@ -264,7 +265,7 @@ export interface SaleInput {
 }
 
 export type SaleFinancialField = 'tutar' | 'alici_komisyon' | 'satici_komisyon' | 'danisman_payi_yuzde'
-export type SaleApprovalValues = Pick<SaleInput, SaleFinancialField | 'tapu_tarihi' | 'notlar'>
+export type SaleApprovalValues = Pick<SaleInput, SaleFinancialField | 'beklenen_tarih' | 'tapu_tarihi' | 'notlar'>
 
 export interface SaleCorrection {
   id: string
@@ -296,13 +297,14 @@ export interface SaleCommissions {
 export interface Sale extends SaleInput, SaleCommissions {
   id: string
   created_at: string
+  tahsil_tarihi: string | null
   tamamlanma_tarihi: string | null
   portfoy: PropertyWithListing | null
   musteri: Pick<Customer, 'id' | 'ad_soyad'> | null
 }
 
 export type AdvisorSaleRow = Pick<Sale, 'id' | 'portfoy_id' | 'islem_tipi' | 'tutar' | 'durum' |
-  'kapora_tarihi' | 'tapu_tarihi' | 'tamamlanma_tarihi' | 'created_at' | 'notlar'> & {
+  'beklenen_tarih' | 'tahsil_tarihi' | 'kapora_tarihi' | 'tapu_tarihi' | 'tamamlanma_tarihi' | 'created_at' | 'notlar'> & {
   portfoy_baslik: string
   kapak_yolu: string | null
   musteri_id: string | null
@@ -366,7 +368,24 @@ export type DueCustomer = WhatsAppContact & Pick<Customer, 'id' | 'butce_min' | 
   danisman: Pick<Profile, 'ad_soyad'> | null
 }
 
+export interface ExpectedDeal {
+  id: string
+  beklenen_tarih: string
+  islem_tipi: SaleInput['islem_tipi']
+  portfoy_no: string
+  danisman_adi: string
+  danisman_id: string
+}
+
+export interface ExpectedEarningsMonth {
+  ay: string
+  beklenen: number
+  beklenen_ofis_payi: number | null
+  beklenen_adet: number
+}
+
 export interface Task {
+  tahsilat_satis_id?: string | null
   id: string
   danisman_id: string
   olusturan_id: string | null

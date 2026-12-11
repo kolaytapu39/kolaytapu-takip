@@ -118,9 +118,9 @@ function AdvisorFilter({ selected, change }: { selected: string[]; change: (ids:
 }
 
 function CalendarDay({ date, advisorIds }: { date: string; advisorIds: string[] }) {
-  const { data, error } = useQuery(useCallback(() => api.calendarDay(date, advisorIds), [date, advisorIds]))
+  const { data, error } = useQuery(useCallback(() => Promise.all([api.calendarDay(date, advisorIds), api.expectedDeals(date, shiftDay(date, 1), advisorIds)]), [date, advisorIds]))
   if (!data) return <Notice error={Boolean(error)}>{error ?? 'Takvim yükleniyor…'}</Notice>
-  const { showings, presentations } = data
+  const [{ showings, presentations }, deals] = data
   const groups = new Map<string, { name: string; rows: OfficeShowing[] }>()
   for (const row of showings) {
     const group = groups.get(row.danisman_id) ?? { name: row.danisman?.ad_soyad ?? 'Danışman', rows: [] }
@@ -138,6 +138,12 @@ function CalendarDay({ date, advisorIds }: { date: string; advisorIds: string[] 
     <dl className="panel calendar-summary" aria-label="Gün özeti">
       {summary.map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
     </dl>
+    {deals.length > 0 && <section className="panel">
+      <h2>Beklenen işlemler</h2>
+      <CalendarRows rows={deals} render={row => <Link className="calendar-showing" to={'/satislar/' + row.id}>
+        <strong>{row.islem_tipi === 'satis' ? 'Tapu' : 'Kira sözleşmesi'} · {row.portfoy_no} · {row.danisman_adi}</strong>
+      </Link>} />
+    </section>}
     {groups.size === 0 ? <Notice>Bu gün için gösterim kaydı yok.</Notice> : <div className="calendar-groups">
       {[...groups].sort(([, a], [, b]) => a.name.localeCompare(b.name, 'tr-TR')).map(([id, group]) => <section className="panel" key={id}>
         <h2>{group.name} <span className="calendar-badge">{group.rows.length}</span></h2>
@@ -192,19 +198,21 @@ function PresentationRow({ row }: { row: CalendarPresentation }) {
 function CalendarGrid({ start, end, selected, today, month, advisorIds, choose }: {
   start: string; end: string; selected: string; today: string; month: boolean; advisorIds: string[]; choose: (date: string) => void
 }) {
-  const { data, error } = useQuery(useCallback(() => api.calendarCounts(start, end, advisorIds, !month), [start, end, advisorIds, month]))
+  const { data, error } = useQuery(useCallback(() => Promise.all([api.calendarCounts(start, end, advisorIds, !month), api.expectedDeals(start, end, advisorIds)]), [start, end, advisorIds, month]))
   if (!data) return <Notice error={Boolean(error)}>{error ?? 'Takvim yükleniyor…'}</Notice>
+  const [counts, deals] = data
+  const dealDays = new Set(deals.map(row => row.beklenen_tarih))
   const gridStart = weekRange(start).start
   const lastWeek = weekRange(shiftDay(end, -1)).start
   const gridEnd = shiftDay(lastWeek, 7)
-  const peak = Math.max(1, ...Array.from(data.values(), entry => entry.count))
+  const peak = Math.max(1, ...Array.from(counts.values(), entry => entry.count))
   const cells = []
   for (let date = gridStart; date < gridEnd; date = shiftDay(date, 1)) {
     if (date < start || date >= end) {
       cells.push(<span key={date} aria-hidden="true" />)
       continue
     }
-    const entry = data.get(date)
+    const entry = counts.get(date)
     const count = entry?.count ?? 0
     const cellDate = date
     const heat = month && count > 0 ? 20 + 80 * count / peak : 0
@@ -214,6 +222,7 @@ function CalendarGrid({ start, end, selected, today, month, advisorIds, choose }
       <span className="sr-only">{fullDate.format(dateValue(date))}</span>
       <strong aria-hidden="true">{Number(date.slice(-2))}</strong>
       <span>{count}<span className="sr-only"> gösterim</span></span>
+      {dealDays.has(date) && <span className="calendar-deal-marker"><span className="sr-only">Beklenen işlem</span></span>}
       {entry && entry.advisors.length > 0 && <span className="calendar-initials">
         {entry.advisors.map(({ id, name }) => <span key={id} title={name} className="calendar-badge">
           <span className="sr-only">{name}</span><span aria-hidden="true">{name.trim().split(/\s+/).map(word => word[0]).slice(0, 2).join('').toLocaleUpperCase('tr-TR')}</span>

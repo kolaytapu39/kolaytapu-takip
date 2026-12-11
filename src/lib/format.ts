@@ -91,8 +91,7 @@ export function listingTitle(title: string) {
 
 export const presentationOutcomes = { sunuldu: 'Sunuldu', ilgilendi: 'İlgilendi', teklif_verdi: 'Teklif verdi', reddetti: 'Reddetti', anlasildi: 'Anlaşıldı' }
 
-export const editableSaleStatuses = { kapora: 'Kapora', tapu_bekleniyor: 'Tapu bekleniyor', iptal: 'İptal' }
-export const saleStatuses = { ...editableSaleStatuses, tamamlandi: 'Tamamlandı' }
+export const saleStatuses = { onay_bekliyor: 'Onay bekliyor', onaylandi: 'Beklenen', tamamlandi: 'Tahsil edildi', iptal: 'İptal' }
 export const saleFinancialLabels = {
   tutar: 'Tutar',
   alici_komisyon: 'Alıcı komisyonu',

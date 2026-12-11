@@ -1,4 +1,4 @@
-import type { DayRange, EarningsMonth } from '../types'
+import type { DayRange, EarningsMonth, ExpectedEarningsMonth } from '../types'
 import { day, monthRange } from './format'
 
 export function earningsPeriods(calendarYear: boolean, today = day()) {
@@ -30,4 +30,8 @@ export function earningsByOperation(rows: EarningsMonth[]) {
 
 export function earningsChange(current: number, previous: number) {
   return previous === 0 ? (current === 0 ? 0 : null) : (current - previous) / previous * 100
+}
+
+export function expectedEarningsMonths(rows: ExpectedEarningsMonth[]) {
+  return rows.filter(row => row.beklenen_adet > 0).sort((a, b) => a.ay.localeCompare(b.ay))
 }

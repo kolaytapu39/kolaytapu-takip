@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Field, formValues, Heading, Notice, PagedList, Select, useQuery, useSave } from './components'
 import * as api from './lib/api'
 import { daysBetween, displayDate, displayWeekdayDate, listingTitle, monthRange, quickTaskTime, shiftDay } from './lib/format'
@@ -166,10 +166,10 @@ function TaskRow({ task, today, changed, showAdvisor = false, showDate = false }
   return <li className="task-row">
     <div className="task-row-main">
       <label className="task-check">
-        <input type="checkbox" checked={task.tamamlandi} disabled={save.busy}
+        <input type="checkbox" checked={task.tamamlandi} disabled={save.busy || Boolean(task.tahsilat_satis_id)}
           onChange={event => update({ tamamlandi: event.target.checked })} aria-label={task.baslik + (task.tamamlandi ? ' görevini yeniden aç' : ' görevini tamamla')} />
       </label>
-      <Link className="task-row-info" to={'/gorevler/' + task.id + '/duzenle'}>
+      <Link className="task-row-info" to={task.tahsilat_satis_id ? '/tahsilat-bekleyenler/' + task.tahsilat_satis_id : '/gorevler/' + task.id + '/duzenle'}>
         <span>
           <strong className={task.tamamlandi ? 'task-completed' : ''}>{task.baslik}</strong>
           <small className="muted">{[
@@ -185,11 +185,14 @@ function TaskRow({ task, today, changed, showAdvisor = false, showDate = false }
   </li>
 }
 
-function TodayAndTomorrow({ today, tomorrow, advisor, render, addTomorrow, retry, count }: {
-  today: string; tomorrow: string; advisor?: string; render: (task: Task) => ReactNode; addTomorrow: () => void; retry: () => void; count?: number
+function TodayAndTomorrow({ today, tomorrow, advisor, render, addTomorrow, retry, count, broker }: {
+  today: string; tomorrow: string; advisor?: string; render: (task: Task) => ReactNode; addTomorrow: () => void; retry: () => void; count?: number; broker: boolean
 }) {
   const headingId = useId()
-  const { data, error } = useQuery(useCallback(() => api.tasksTodayAndTomorrow(today, advisor), [today, advisor]))
+  const { data, error } = useQuery(useCallback(async () => {
+    if (broker) await api.prepareCollectionTasks()
+    return api.tasksTodayAndTomorrow(today, advisor)
+  }, [today, advisor, broker]))
   const loadToday = useCallback((offset: number) => offset === 0 && data
     ? Promise.resolve(data.today) : api.tasks({ advisor, start: today, end: tomorrow }, offset),
   [advisor, today, tomorrow, data])
@@ -236,13 +239,16 @@ export function TasksPage({ profile, today, startTomorrow, refreshCount }: {
   const weekStart = monday(today)
   const sectionCounts = useQuery(useCallback(() => {
     if (!showingToday) return Promise.resolve(undefined)
-    return api.taskSectionCounts(today, scope).then(counts => ({ ...counts, revision }))
-  }, [showingToday, today, scope, revision]))
+    return (broker ? api.prepareCollectionTasks() : Promise.resolve()).then(() => api.taskSectionCounts(today, scope)).then(counts => ({ ...counts, revision }))
+  }, [showingToday, today, scope, revision, broker]))
   const start = filter === 'week' ? weekStart : filter === 'day' ? selected : undefined
   const end = filter === 'week' ? shiftDay(weekStart, 7) : filter === 'day' ? shiftDay(selected, 1) : undefined
   const completed = filter === 'completed' ? true : undefined
   const load = useCallback((offset: number) => api.tasks({ advisor: scope, start, end, completed }, offset), [scope, start, end, completed])
-  const overdue = useCallback((offset: number) => api.tasks({ advisor: scope, end: today, completed: false }, offset), [scope, today])
+  const overdue = useCallback(async (offset: number) => {
+    if (broker && offset === 0) await api.prepareCollectionTasks()
+    return api.tasks({ advisor: scope, end: today, completed: false }, offset)
+  }, [scope, today, broker])
   function changed() { setRevision(value => value + 1); refreshCount() }
   function choose(date: string) { setSelected(date); setMonth(date); setFilter('day') }
   function quickAdd(event: FormEvent<HTMLFormElement>) {
@@ -292,7 +298,7 @@ export function TasksPage({ profile, today, startTomorrow, refreshCount }: {
       <PagedList key={advisor + ':' + today + ':' + revision} load={overdue} empty="Geciken görev yok." render={task => render(task, true)} />
     </section>}
     {showingToday ? <TodayAndTomorrow key={[advisor, today, revision].join(':')}
-      today={today} tomorrow={tomorrow} advisor={scope} render={render} count={sectionCounts.data?.today}
+      today={today} tomorrow={tomorrow} advisor={scope} render={render} broker={broker} count={sectionCounts.data?.today}
       addTomorrow={() => setEditor(tomorrow)} retry={() => setRevision(value => value + 1)} /> : <section className="panel">
       <h2>{filter === 'day' ? displayDate(selected) : filters[filter]}</h2>
       <PagedList key={[advisor, start, end, filter, revision].join(':')} load={load} empty="Bu görünümde görev yok."
@@ -422,6 +428,7 @@ export function TaskEditPage({ profile, today, refreshCount }: {
   const [deleting, setDeleting] = useState(false)
   const save = useSave()
   const done = () => { refreshCount(); navigate('/') }
+  if (task?.tahsilat_satis_id) return <Navigate replace to={'/tahsilat-bekleyenler/' + task.tahsilat_satis_id} />
   return <>
     <Link className="back" to="/">← Görevler</Link>
     <Heading title="Görevi düzenle" />
