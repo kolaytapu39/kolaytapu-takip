@@ -545,3 +545,5 @@ small.muted { display: block; }
 .showing-visit > ul { padding-inline-start: var(--space-2); }
 .calendar-rows .showing-visit { border: 1px solid var(--line); border-radius: var(--field-radius); }
 .calendar-rows .showing-visit > ul { margin: 0; padding: 0 var(--space-2) var(--space-2); }
+
+.calendar-deal-marker { @apply inline-block size-2 rounded-full bg-current; }

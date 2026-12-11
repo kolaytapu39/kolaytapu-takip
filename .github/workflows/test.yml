@@ -31,7 +31,7 @@ jobs:
       - name: Yerel Supabase ve test verilerini başlat
         run: |
           supabase start -x studio,postgres-meta,imgproxy,logflare,vector,edge-runtime
-          supabase db reset --local
+          bash scripts/test-sales-migration.sh
           set -a
           source <(supabase status -o env)
           set +a

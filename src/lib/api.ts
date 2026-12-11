@@ -4,7 +4,7 @@ import { makeErrorReporter } from './error-reporting'
 import { createClient, type Session } from '@supabase/supabase-js'
 import type { Expense, ExpenseInput, OfficeIncome, RecurringExpense, RecurringExpenseInput } from '../types'
 import type { Task, TaskInput } from '../types'
-import type { AdvisorSale, AdvisorSaleRow, VisibleSale, VisibleSaleCorrection, DayRange, EarningsMonth, ExportRecords, Sale, SaleApprovalValues, SaleCorrection, SaleInput, CalendarDayCount, CalendarPresentation, OfficeShowing, OfficeShowingRow } from '../types'
+import type { AdvisorSale, AdvisorSaleRow, VisibleSale, VisibleSaleCorrection, DayRange, EarningsMonth, ExpectedEarningsMonth, ExpectedDeal, ExportRecords, Sale, SaleApprovalValues, SaleCorrection, SaleFinancialField, SaleInput, CalendarDayCount, CalendarPresentation, OfficeShowing, OfficeShowingRow } from '../types'
 import type { LandDealInput, LandDealKind, LandDealPresentation, LandDealPresentationInput, LandDealPrivate, LandDealRecords } from '../types'
 import type { Customer, Filters, OfficeCustomer, Profile, Property, PropertyOwner, PropertyWithListing, SahibindenImportResult, SahibindenImportRow, SahibindenListing, Showing, ShowingInput, ShowingProperty, ShowingPropertySort } from '../types'
 import type { DueCustomer, SystemError, WhatsAppContact, WhatsAppTemplate } from '../types'
@@ -620,7 +620,7 @@ export async function calendarRecentCounts(today: string) {
 
 const saleColumns = `*,portfoy:portfoyler(${propertyColumns}),musteri:musteriler(id,ad_soyad)`
 
-const advisorSaleColumns = 'id,portfoy_id,portfoy_baslik,kapak_yolu,musteri_id,musteri_adi,islem_tipi,tutar,durum,kapora_tarihi,tapu_tarihi,tamamlanma_tarihi,created_at,danisman_hakedis,notlar,duzeltildi'
+const advisorSaleColumns = 'id,portfoy_id,portfoy_baslik,kapak_yolu,musteri_id,musteri_adi,islem_tipi,tutar,durum,kapora_tarihi,tapu_tarihi,tamamlanma_tarihi,created_at,danisman_hakedis,notlar,duzeltildi,beklenen_tarih,tahsil_tarihi'
 
 function advisorSalesQuery() {
   return supabase.rpc('danisman_satislarim').select(advisorSaleColumns)
@@ -632,10 +632,17 @@ function advisorSale(row: AdvisorSaleRow, portfoy: PropertyWithListing | null = 
   }
 }
 
-export async function sales(filters: { status?: string; advisor?: string; start?: string; end?: string; pending?: boolean; completed?: DayRange }, offset: number, broker: boolean) {
+export async function sales(filters: { status?: string; advisor?: string; start?: string; end?: string; pending?: boolean; completed?: DayRange; expected?: { start?: string; end?: string; after?: string } }, offset: number, broker: boolean) {
   const query = broker ? supabase.from('satis_komisyonlari').select(saleColumns) : advisorSalesQuery()
   if (filters.status) query.eq('durum', filters.status)
-  if (filters.pending) query.in('durum', pendingSaleStatuses)
+  if (filters.pending) query.eq('durum', 'onay_bekliyor')
+  if (filters.expected) {
+    query.eq('durum', 'onaylandi')
+    if (filters.expected.start) query.gte('beklenen_tarih', filters.expected.start)
+    if (filters.expected.end) query.lt('beklenen_tarih', filters.expected.end)
+    if (filters.expected.after) query.gt('beklenen_tarih', filters.expected.after)
+    query.order('beklenen_tarih')
+  }
   if (filters.completed) query.eq('durum', 'tamamlandi')
     .gte('tamamlanma_tarihi', istanbulMidnight(filters.completed.start))
     .lt('tamamlanma_tarihi', istanbulMidnight(filters.completed.end))
@@ -666,25 +673,24 @@ export async function getSale(id: string, broker: boolean): Promise<VisibleSale>
   return advisorSale(row, result(property.data, property.error))
 }
 
-const pendingSaleStatuses = ['kapora', 'tapu_bekleniyor']
 const correctionColumns = 'id,satis_id,created_at,duzelten_id,alan,eski_deger,yeni_deger,gerekce'
 
 export async function pendingSaleCount() {
   const { count, error } = await supabase.from('satis_komisyonlari').select('id', { count: 'exact', head: true })
-    .in('durum', pendingSaleStatuses)
+    .eq('durum', 'onay_bekliyor')
   reportError('pendingSaleCount', error)
   return requiredRow(count, error, 'Onay bekleyen satış sayısı yüklenemedi.')
 }
 
-export async function earningsSummary(range: DayRange, advisor?: string) {
-  type Row = Omit<EarningsMonth, 'ay'> & { ay: string | null; beklenen: number }
-  const { data, error } = await supabase.rpc('kazanc_ozeti', { p_danisman: advisor, p_bas: range.start, p_bit: range.end })
-    .select('ay,satis_adedi,toplam_komisyon,danisman_hakedis,ofis_payi,beklenen,satis_hakedis,kiralama_hakedis').order('ay')
+export async function earningsSummary(range?: DayRange, advisor?: string) {
+  type Row = Omit<EarningsMonth & ExpectedEarningsMonth, 'ay'> & { ay: string | null; onay_bekleyen_adet: number }
+  const { data, error } = await supabase.rpc('kazanc_ozeti', { p_danisman: advisor, p_bas: range?.start, p_bit: range?.end })
+    .select('ay,satis_adedi,toplam_komisyon,danisman_hakedis,ofis_payi,beklenen,satis_hakedis,kiralama_hakedis,beklenen_ofis_payi,beklenen_adet,onay_bekleyen_adet').order('ay')
   reportError('earningsSummary', error)
   const rows = result(Array.isArray(data) ? data as Row[] : [], error, 'Kazanç özeti yüklenemedi.')
   return {
     months: rows.flatMap(row => row.ay ? [{ ...row, ay: row.ay }] : []),
-    pending: rows.find(row => row.ay === null)?.beklenen ?? 0,
+    pending: rows.find(row => row.ay === null)?.onay_bekleyen_adet ?? 0,
   }
 }
 
@@ -1119,4 +1125,53 @@ export async function setExpensePaid(id: string, paid: boolean) {
   }).eq('id', id).select('id').single()
   reportError('setExpensePaid', error)
   requiredRow(data, error, 'Ödeme durumu güncellenemedi.')
+}
+
+export async function dueCollectionCount() {
+  const { count, error } = await supabase.from('satis_komisyonlari').select('id', { count: 'exact', head: true })
+    .eq('durum', 'onaylandi').lte('beklenen_tarih', day())
+  reportError('dueCollectionCount', error)
+  return requiredRow(count, error, 'Tahsilat bekleyen işlem sayısı yüklenemedi.')
+}
+
+export async function collectSale(id: string, values: Partial<Record<SaleFinancialField, number>>, date: string) {
+  const { error } = await supabase.rpc('satis_tahsil_et', { p_satis: id, p_degerler: values, p_tahsil_tarihi: date })
+  reportError('satis_tahsil_et', error)
+  result(null, error, 'Tahsilat kaydedilemedi. İşlemin durumunu ve tahsil tarihini kontrol edin.')
+}
+
+export async function postponeSale(id: string, date: string, note: string | null) {
+  const { error } = await supabase.rpc('satis_ertele', { p_satis: id, p_yeni_tarih: date, p_not: note })
+  reportError('satis_ertele', error)
+  result(null, error, 'İşlem ertelenemedi. Beklenen tarihten ileri bir tarih seçin.')
+}
+
+export async function cancelSale(id: string, reason: string) {
+  const { error } = await supabase.rpc('satis_iptal', { p_satis: id, p_gerekce: reason })
+  reportError('satis_iptal', error)
+  result(null, error, 'İşlem iptal edilemedi. Durumu ve gerekçeyi kontrol edin.')
+}
+
+export async function prepareCollectionTasks() {
+  const { error } = await supabase.rpc('tahsilat_gorevlerini_hazirla')
+  reportError('tahsilat_gorevlerini_hazirla', error)
+  result(null, error, 'Tahsilat görevleri hazırlanamadı.')
+}
+
+export function expectedDeals(start: string, end: string, advisors: string[]) {
+  return allPages(async offset => {
+    const query = supabase.rpc('ofis_beklenen_islemler', { p_bas: start, p_bit: end })
+      .select('id,beklenen_tarih,islem_tipi,portfoy_no,danisman_adi,danisman_id')
+    if (advisors.length) query.in('danisman_id', advisors)
+    const { data, error } = await query.order('beklenen_tarih').order('id')
+      .range(offset, offset + pageSize - 1)
+    reportError('ofis_beklenen_islemler', error)
+    return result(Array.isArray(data) ? data as ExpectedDeal[] : [], error, 'Beklenen işlemler yüklenemedi.')
+  })
+}
+
+export async function saleProperty(id: string) {
+  const { data, error } = await supabase.from('portfoyler').select(propertyColumns).eq('id', id).single<PropertyWithListing>()
+  reportError('saleProperty', error)
+  return requiredRow(data, error, 'Portföy yüklenemedi.')
 }

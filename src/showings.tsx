@@ -340,7 +340,7 @@ function ShowingCustomerOptions({ select }: { select: (selection: Selection) => 
   </>
 }
 
-function ShowingPropertyOptions({ profile, select, selectedIds, addOutside }: {
+export function ShowingPropertyOptions({ profile, select, selectedIds, addOutside }: {
   profile: Profile; select: (selection: Selection) => void; selectedIds: string[]; addOutside?: () => void
 }) {
   const prefix = 'kolaytapu:gosterim-portfoy:' + profile.id + ':'
