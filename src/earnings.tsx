@@ -34,8 +34,8 @@ export function Earnings({ profile }: { profile: Profile }) {
     <ChoiceGroup legend="Dönem" segment items={{ rolling: 'Son 12 ay', year: 'Bu yıl' }} selected={period} choose={setPeriod} />
     <EarningsPeriod key={JSON.stringify([period, advisor])} calendarYear={period === 'year'} advisor={advisor}
       broker={broker} />
-    <ExpectedEarnings key={advisor} advisor={advisor} broker={broker} />
-    <PendingSales key={advisor} advisor={advisor} broker={broker} />
+    <ExpectedEarnings key={'expected:' + advisor} advisor={advisor} broker={broker} />
+    <PendingSales key={'pending:' + advisor} advisor={advisor} broker={broker} />
   </>
 }
 

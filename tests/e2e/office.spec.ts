@@ -536,8 +536,7 @@ test('danışman kiralama girer, broker onaylar ve kira kazancı dönemde görü
   const { data: property, error } = await broker.from('portfoyler')
     .insert({ baslik: title, kategori: 'konut', islem_tipi: 'kiralik' }).select('id,portfoy_no').single()
   expect(error).toBeNull()
-  const brokerPage = await browser.newPage({ viewport: { width: 390, height: 844 } })
-  await page.setViewportSize({ width: 390, height: 844 })
+  const brokerPage = await browser.newPage()
 
   try {
     await signIn(page, 'danisman-b@example.test')
