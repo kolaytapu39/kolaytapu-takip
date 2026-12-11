@@ -50,13 +50,15 @@ test('danışman ilk şifresini değiştirir, takip, gösterim, takvim ve satı�
   await page.getByRole('button', { name: 'Kapat', exact: true }).click()
 
   await page.getByRole('link', { name: 'Gösterim', exact: true }).click()
-  await page.getByRole('radio', { name: 'Ofis dışı ev', exact: true }).check()
+  await page.getByRole('button', { name: 'Ofis dışı ev', exact: true }).click()
   await page.getByLabel('Ofis dışı adres').fill('Takvim Test Adresi')
   await page.getByRole('button', { name: 'Müşteri seç', exact: true }).click()
   await page.getByRole('dialog', { name: 'Müşteri seç' }).getByRole('button', { name: /Aranacak Müşteri/ }).click()
   await page.getByText('+ Ayrıntılar', { exact: true }).click()
   const date = (await page.getByLabel('Gösterim tarihi ve saati (Türkiye)').inputValue()).slice(0, 10)
   await page.getByLabel('Gösterim tarihi ve saati (Türkiye)').fill(date + 'T12:00')
+  await page.getByRole('radio', { name: 'Orta', exact: true }).check()
+  await page.getByRole('radio', { name: 'Düşünüyor', exact: true }).check()
   await page.getByRole('button', { name: 'Gösterimi kaydet' }).click()
   await expect(page.getByRole('heading', { name: 'Gösterim kaydedildi' })).toBeVisible()
 
@@ -285,7 +287,7 @@ test('açılışta hızlı görev eklenir, gösterimde görev yalnız istenirse 
   expect(loginError).toBeNull()
   const customer = '00000000-0000-4000-8000-000000000012'
   const property = '00000000-0000-4000-8000-000000000021'
-  const reminderTitle = 'Ofis Müşterisi – gösterim dönüşü'
+  const reminderTitle = 'Ofis Müşterisi – gösterim dönüşü (1 ev)'
   const relatedTasks = () => client.from('gorevler').select('baslik,tarih,saat,danisman_id,musteri_id,portfoy_id')
     .eq('musteri_id', customer).eq('baslik', reminderTitle)
   const initial = await relatedTasks()
@@ -304,6 +306,8 @@ test('açılışta hızlı görev eklenir, gösterimde görev yalnız istenirse 
       await toggle.check()
       await page.getByRole('radio', { name: 'Yarın', exact: true }).check()
     }
+    await page.getByRole('radio', { name: 'Orta', exact: true }).check()
+    await page.getByRole('radio', { name: 'Düşünüyor', exact: true }).check()
     await page.getByRole('button', { name: 'Gösterimi kaydet' }).click()
     await expect(page.getByRole('heading', { name: 'Gösterim kaydedildi' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'WhatsApp', exact: true })).toHaveClass(/secondary/)
@@ -757,4 +761,115 @@ test.describe('iPhone standalone takvim bağlantısı', () => {
     expect(response.ok()).toBe(true)
     expect(response.headers()['content-type']).toMatch(/^text\/calendar\b/i)
   })
+})
+
+test.describe('mobil çoklu gösterim', () => {
+  test.use({ isMobile: true, hasTouch: true })
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 375, height: 667 }]) {
+    test(`üç ev aynı ziyarette kaydedilir ve ${viewport.width}×${viewport.height} ekranda taşmaz`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      const broker = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      })
+      const { data: login, error: loginError } = await broker.auth.signInWithPassword({ email: 'broker@example.test', password })
+      expect(loginError).toBeNull()
+      const advisorId = login.user!.id
+      const search = crypto.randomUUID()
+      const customerName = 'Muammer Bey'
+      const outsideAddress = 'Park Caddesi, 9 numaralı ev'
+      const titles = ['Bahçe Katı Uzun Portföy Başlığı', 'Kaldırılacak Ev', 'Çatı Katı']
+      const { data: customer, error: customerError } = await broker.from('musteriler').insert({
+        ad_soyad: customerName, telefon: '5550440' + viewport.width, danisman_id: advisorId,
+      }).select('id').single()
+      expect(customerError).toBeNull()
+      let properties: { id: string; baslik: string }[] = []
+      try {
+        const { data, error } = await broker.from('portfoyler').insert(titles.map(baslik => ({
+          baslik, kategori: 'konut', islem_tipi: 'satilik', sorumlu_id: advisorId, mahalle: search, fiyat: 1250000,
+        }))).select('id,baslik')
+        expect(error).toBeNull()
+        properties = data!
+        await signIn(page, 'broker@example.test')
+        await page.goto('/gosterim/yeni')
+        await page.getByRole('button', { name: 'Müşteri seç', exact: true }).click()
+        await page.getByRole('dialog', { name: 'Müşteri seç' }).getByRole('button', { name: /Muammer Bey/ }).click()
+        const picker = page.getByRole('dialog', { name: 'Ev seç' })
+        const add = page.getByRole('button', { name: '+ Başka ev ekle' })
+        const option = (name: string) => picker.getByRole('button', { name: new RegExp(name) })
+        const checkOverflow = async () => expect(await page.evaluate(() =>
+          document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+        const cards = page.locator('.showing-home')
+        const chooseInterest = (index: number, name: string) => cards.nth(index).getByRole('radio', { name, exact: true }).check()
+        const chooseResult = (index: number, name: string) => cards.nth(index).getByRole('radio', { name, exact: true }).check()
+
+        await page.getByRole('button', { name: 'Portföy seç', exact: true }).click()
+        await picker.getByRole('searchbox').fill(search)
+        await option(titles[0]).click()
+        await expect(page.getByRole('button', { name: 'Gösterimi kaydet', exact: true })).toBeVisible()
+        const cover = (await cards.first().locator('.property-cover').boundingBox())!
+        expect([cover.width, cover.height]).toEqual([64, 48])
+        await chooseInterest(0, 'İyi')
+        await chooseResult(0, 'Beğendi')
+
+        await add.click()
+        await picker.getByRole('searchbox').fill(search)
+        await expect(option(titles[0])).toBeDisabled()
+        await expect(option(titles[0])).toContainText('Seçili')
+        expect(await picker.evaluate(dialog => dialog.scrollWidth - dialog.clientWidth)).toBeLessThanOrEqual(0)
+        await option(titles[1]).click()
+        await expect(page.getByRole('button', { name: '2 gösterimi kaydet' })).toBeVisible()
+        await expect(cards.nth(1).locator('input:checked')).toHaveCount(0)
+        await page.getByRole('button', { name: '2 gösterimi kaydet' }).click()
+        await expect(cards.nth(1)).toHaveAttribute('data-invalid', 'true')
+        await expect(cards.first()).toHaveAttribute('data-invalid', 'false')
+        await cards.nth(1).getByRole('button', { name: 'Kaldır · ' + titles[1] }).click()
+        await expect(cards).toHaveCount(1)
+
+        await add.click()
+        await picker.getByRole('searchbox').fill(search)
+        await option(titles[2]).click()
+        await chooseInterest(1, 'Az')
+        await chooseResult(1, 'Düşünüyor')
+        await add.click()
+        await picker.getByRole('button', { name: 'Ofis dışı ev', exact: true }).click()
+        await cards.nth(2).getByLabel('Ofis dışı adres').fill(outsideAddress)
+        await chooseInterest(2, 'Çok')
+        await chooseResult(2, 'Teklif verdi')
+        await cards.nth(2).getByLabel('Teklif tutarı (TL)').fill('1250000')
+        await expect(page.getByRole('switch', { name: 'Görev olarak hatırlat' })).not.toBeChecked()
+        await page.getByText('+ Ayrıntılar', { exact: true }).click()
+        const date = '2045-05-' + (viewport.width === 390 ? '09' : '10')
+        await page.getByLabel('Gösterim tarihi ve saati (Türkiye)').fill(date + 'T14:25')
+        await checkOverflow()
+        await page.getByRole('button', { name: '3 gösterimi kaydet' }).click()
+        await expect(page.getByRole('heading', { name: '3 gösterim kaydedildi' })).toBeVisible()
+
+        await page.reload()
+        await page.getByRole('button', { name: 'WhatsApp', exact: true }).click()
+        await page.getByRole('button', { name: 'Gösterim sonrası', exact: true }).click()
+        await expect(page.getByLabel('Mesaj')).toHaveValue(new RegExp(titles[0] + ', ' + titles[2] + ' ve ' + outsideAddress))
+
+        const title = customerName + ' · 3 ev'
+        await page.goto('/takvim?gun=' + date + '&gorunum=gun')
+        await expect(page.getByText(outsideAddress, { exact: true })).toBeHidden()
+        await page.getByText(title, { exact: true }).click()
+        await expect(page.getByText(outsideAddress, { exact: true })).toBeVisible()
+        await expect(page.getByText(titles[1], { exact: true })).toHaveCount(0)
+        await expect(page.getByLabel('Gün özeti').locator('div').filter({ hasText: /^Gösterim3$/ }).locator('dd')).toHaveText('3')
+        await checkOverflow()
+
+        await page.goto('/musteriler/' + customer!.id)
+        await expect(page.getByText(outsideAddress, { exact: true })).toBeHidden()
+        await page.getByText(title, { exact: true }).click()
+        await expect(page.getByText(outsideAddress, { exact: true })).toBeVisible()
+        await checkOverflow()
+      } finally {
+        expect((await broker.from('musteriler').delete().eq('id', customer!.id)).error).toBeNull()
+        if (properties.length) {
+          expect((await broker.from('portfoyler').delete().in('id', properties.map(property => property.id))).error).toBeNull()
+        }
+      }
+    })
+  }
 })

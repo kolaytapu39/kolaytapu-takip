@@ -1,7 +1,8 @@
+import { CustomerShowingHistory } from './showing-history'
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Field, Notice, PagedList, Search, Select, ShowingRow, useQuery } from './components'
-import { officeCustomers, officeShowings, pageSize, recentlyShownCustomers } from './lib/api'
+import { Field, Notice, PagedList, Search, Select, useQuery } from './components'
+import { officeCustomers, pageSize, recentlyShownCustomers } from './lib/api'
 import { categories, day, daysBetween, istanbulDay, listingTitle, phoneLinkNumber, whatsappNumber, customerOperations, customerStatuses, interests, money, searchable } from './lib/format'
 import { Icon } from './icon'
 import type { OfficeCustomer, Property } from './types'
@@ -16,7 +17,6 @@ function budgetLabel({ butce_min: min, butce_max: max }: OfficeCustomer) {
 
 function OfficeCustomerCard({ row, broker }: { row: OfficeCustomer; broker: boolean }) {
   const [expanded, setExpanded] = useState(false)
-  const history = useCallback((offset: number) => officeShowings({ customer: row.id }, offset), [row.id])
   const criteria = [
     row.aradigi && categories[row.aradigi],
     row.oda_tercihi,
@@ -41,8 +41,7 @@ function OfficeCustomerCard({ row, broker }: { row: OfficeCustomer; broker: bool
             <p>Durum: {customerStatuses[row.durum]}</p>
             <p className="muted">Telefon ve müşteri kaydındaki notlar yalnızca müşterinin danışmanına görünür</p>
             <h3 className="my-2 font-semibold">Gösterim geçmişi</h3>
-            {expanded && <PagedList load={history} empty="Bu müşteri için henüz gösterim kaydı yok." render={showing =>
-              <ShowingRow key={showing.id} showing={showing} context="customer" />} />}
+            {expanded && <CustomerShowingHistory customerId={row.id} />}
           </div>
         </details>}
   </li>

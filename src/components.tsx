@@ -139,9 +139,9 @@ export function formValues(event: FormEvent<HTMLFormElement>) {
   }
 }
 
-export function ChoiceGroup({ legend, items, selected, choose, segment = false }: { legend: string; items: Record<string, string>; selected: string; choose: (value: string) => void; segment?: boolean }) {
+export function ChoiceGroup({ legend, items, selected, choose, segment = false, invalid }: { legend: string; items: Record<string, string>; selected: string; choose: (value: string) => void; segment?: boolean; invalid?: boolean }) {
   const name = useId()
-  return <fieldset><legend>{legend}</legend><div className={segment ? 'segment' : 'chips'}>{Object.entries(items).map(([value, label]) =>
+  return <fieldset aria-invalid={invalid || undefined}><legend>{legend}</legend><div className={segment ? 'segment' : 'chips'}>{Object.entries(items).map(([value, label]) =>
     <label className="chip" key={value}>
       <input type="radio" name={name} value={value} checked={selected === value} onChange={() => choose(value)} />
       <span>{label}</span>

@@ -1,3 +1,5 @@
+import { groupShowingVisits } from './showing-visit'
+import type { ShowingHomeInput } from '../types'
 import { makeErrorReporter } from './error-reporting'
 import { createClient, type Session } from '@supabase/supabase-js'
 import type { Expense, ExpenseInput, OfficeIncome, RecurringExpense, RecurringExpenseInput } from '../types'
@@ -254,12 +256,31 @@ export async function getShowing(id: string, advisor: string) {
   return result(data, error, 'Gösterim yüklenemedi.')
 }
 
-export async function saveShowing(values: ShowingInput, id?: string) {
-  const table = supabase.from('gosterimler')
-  const query = id ? table.update(values).eq('id', id) : table.insert(values)
-  const { data, error } = await query.select('id').single<{ id: string }>()
+export async function saveShowing(values: ShowingInput, id: string) {
+  const { data, error } = await supabase.from('gosterimler').update(values).eq('id', id)
+    .select('id').single<{ id: string }>()
   reportError('saveShowing', error)
   return requiredRow(data, error, 'Gösterim kaydedilemedi. Müşteriyi ve portföyü kontrol edin.')
+}
+
+export async function saveShowingVisit(
+  values: Pick<ShowingInput, 'musteri_id' | 'tarih' | 'takip_tarihi' | 'notlar'>,
+  homes: ShowingHomeInput[],
+) {
+  const { data, error } = await supabase.rpc('gosterimleri_kaydet', {
+    p_musteri: values.musteri_id, p_tarih: values.tarih,
+    p_takip_tarihi: values.takip_tarihi, p_notlar: values.notlar, p_evler: homes,
+  }).returns<string>()
+  reportError('saveShowingVisit', error)
+  return { id: requiredRow(data, error, 'Gösterim kaydedilemedi. Müşteriyi ve evleri kontrol edin.') }
+}
+
+export async function showingVisitHomes(visitId: string, customerId: string, advisorId: string) {
+  const { data, error } = await supabase.from('gosterimler').select('disaridan_adres,portfoy:portfoyler(baslik)')
+    .eq('ziyaret_id', visitId).eq('musteri_id', customerId).eq('danisman_id', advisorId)
+    .order('ziyaret_sirasi').returns<{ disaridan_adres: string | null; portfoy: { baslik: string } | null }[]>()
+  reportError('showingVisitHomes', error)
+  return result(data ?? [], error, 'Gösterilen evler yüklenemedi.')
 }
 
 export async function deleteRecord(table: 'portfoyler' | 'musteriler' | 'gosterimler', id: string) {
@@ -453,6 +474,26 @@ export async function officeShowings(filters: { property?: string; customer?: st
     count,
     next: count !== null && offset + data.length < count && data.length > 0 ? offset + data.length : null,
   }
+}
+
+export async function officeCustomerShowingVisits(customer: string, offset: number) {
+  const first = await officeShowings({ customer }, offset)
+  const rows = first.items
+  const lastTime = rows.at(-1)?.tarih
+  let next = first.next
+  // Keep all rows at the page boundary together, including visits with the same time.
+  while (next !== null && lastTime) {
+    const page = await officeShowings({ customer }, next)
+    const boundary = page.items.findIndex(row => row.tarih !== lastTime)
+    if (boundary >= 0) {
+      rows.push(...page.items.slice(0, boundary))
+      next += boundary
+      break
+    }
+    rows.push(...page.items)
+    next = page.next
+  }
+  return { items: groupShowingVisits(rows), next }
 }
 
 export async function recentlyShownCustomers(today: string) {
