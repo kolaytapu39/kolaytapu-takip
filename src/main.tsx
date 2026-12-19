@@ -1,3 +1,4 @@
+import { ShowingReport } from './showing-report'
 import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
@@ -58,7 +59,7 @@ function BrokerMenu() {
   const pending = useQuery(api.pendingSaleCount)
   const collections = useQuery(api.dueCollectionCount)
   return <MenuGroup title="Broker" items={[
-    ['/pano', 'Pano'], ['/satislar', 'Satış ve kiralama'], ['/giderler', 'Ofis giderleri'],
+    ['/pano', 'Pano'], ['/raporlar/gosterim', 'Gösterim raporu'], ['/satislar', 'Satış ve kiralama'], ['/giderler', 'Ofis giderleri'],
     ['/onay-bekleyenler', 'Onay bekleyenler', pending.error, pending.data],
     ['/tahsilat-bekleyenler', 'Tahsilat bekleyenler', collections.error, collections.data],
     ['/sistem-hatalari', 'Sistem hataları', error ?? (data === undefined ? 'Özet yükleniyor…' : `Son 7 gün · ${data} hata`)],
@@ -83,7 +84,7 @@ function Menu({ profile }: { profile: Profile }) {
       <p className="muted">{profile.ad_soyad} · {profile.rol === 'broker' ? 'Broker' : 'Danışman'}</p>
       <h1>Menü</h1>
     </div></div>
-    <EarningsMenuCard />
+    <EarningsMenuCard broker={profile.rol === 'broker'} />
     <MenuGroup title="Ofis" items={[[ '/portfoyler', 'Portföyler'], ['/takvim', 'Takvim'],
       ['/muteahhitler', 'Müteahhitler'], ['/ilanlar', 'İlanlar']]} />
     {profile.rol === 'broker' && <BrokerMenu />}
@@ -375,6 +376,7 @@ function Workspace({ profile, nameChanged }: { profile: Profile; nameChanged: (n
         <Route path="satislar/yeni" element={<SalePage profile={profile} />} />
         <Route path="satislar/:id" element={<SalePage profile={profile} />} />
         <Route path="satislar/:id/duzenle" element={<SalePage profile={profile} edit />} />
+        <Route path="raporlar/gosterim" element={<ShowingReport profile={profile} today={today} />} />
         <Route path="giderler" element={broker ? <OfficeExpenses today={today} /> : <Navigate to="/" replace />} />
         {broker && <Route path="pano" element={<Dashboard />} />}
         <Route path="gorevler" element={<TasksPage key={location.search} startTomorrow={new URLSearchParams(location.search).get('gun') === 'yarin'} profile={profile} today={today} refreshCount={refreshCount} />} />

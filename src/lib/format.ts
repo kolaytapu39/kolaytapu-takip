@@ -121,3 +121,4 @@ export function weekRange(date: string, offset = 0) {
 export function quickTaskTime(text: string) {
   return text.match(/(?<![\d:])(?:[01]\d|2[0-3]):[0-5]\d(?![\d:])/)?.[0] ?? null
 }
+export const interestLevels: Record<number, string> = { 1: 'Yok', 2: 'Az', 3: 'Orta', 4: 'İyi', 5: 'Çok' }

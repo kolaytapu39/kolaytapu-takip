@@ -1,3 +1,4 @@
+import type { ReportHome, ReportCount } from '../types'
 import { groupShowingVisits } from './showing-visit'
 import type { ShowingHomeInput } from '../types'
 import { makeErrorReporter } from './error-reporting'
@@ -684,7 +685,11 @@ export async function pendingSaleCount() {
 
 export async function earningsSummary(range?: DayRange, advisor?: string) {
   type Row = Omit<EarningsMonth & ExpectedEarningsMonth, 'ay'> & { ay: string | null; onay_bekleyen_adet: number }
-  const { data, error } = await supabase.rpc('kazanc_ozeti', { p_danisman: advisor, p_bas: range?.start, p_bit: range?.end })
+  const dates = { p_bas: range?.start, p_bit: range?.end }
+  const query = advisor === 'mine' || advisor === 'office'
+    ? supabase.rpc('broker_kazanc_ozeti', { ...dates, p_ofis: advisor === 'office' })
+    : supabase.rpc('kazanc_ozeti', { ...dates, p_danisman: advisor })
+  const { data, error } = await query
     .select('ay,satis_adedi,toplam_komisyon,danisman_hakedis,ofis_payi,beklenen,satis_hakedis,kiralama_hakedis,beklenen_ofis_payi,beklenen_adet,onay_bekleyen_adet').order('ay')
   reportError('earningsSummary', error)
   const rows = result(Array.isArray(data) ? data as Row[] : [], error, 'Kazanç özeti yüklenemedi.')
@@ -1174,4 +1179,29 @@ export async function saleProperty(id: string) {
   const { data, error } = await supabase.from('portfoyler').select(propertyColumns).eq('id', id).single<PropertyWithListing>()
   reportError('saleProperty', error)
   return requiredRow(data, error, 'Portföy yüklenemedi.')
+}
+
+export async function showingReport(start: string, end: string, advisor?: string) {
+  const from = istanbulMidnight(start)
+  const until = istanbulMidnight(end)
+  const [counts, homes] = await Promise.all([
+    allPages(async offset => {
+      const { data, error } = await supabase.rpc('gosterim_raporu', { p_bas: from, p_bit: until })
+        .select('gun,danisman_id,danisman_adi,ev_sayisi,ziyaret_sayisi')
+        .order('danisman_adi').order('danisman_id').order('gun').range(offset, offset + pageSize - 1)
+      reportError('showingReport/gosterim_raporu', error)
+      if (error || !data) throw new Error('Gösterim sayıları yüklenemedi.')
+      return data as ReportCount[]
+    }),
+    allPages(async offset => {
+      const query = officeShowingsQuery({ start: from, end: until })
+        .select('id,tarih,musteri_id,musteri_adi,danisman_id,danisman_adi,portfoy_baslik,portfoy_no,portfoy_fiyat,disaridan_adres,kapak_yolu,ilgi,sonuc')
+      if (advisor) query.eq('danisman_id', advisor)
+      const { data, error } = await query.order('tarih').order('id').range(offset, offset + pageSize - 1)
+      reportError('showingReport/ofis_gosterimleri', error)
+      if (error || !data) throw new Error('Gösterim detayları yüklenemedi.')
+      return data as ReportHome[]
+    }),
+  ])
+  return { counts, homes }
 }

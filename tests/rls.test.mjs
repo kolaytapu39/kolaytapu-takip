@@ -490,3 +490,15 @@ test('çoklu gösterim RPC atomik çalışır, RLS uygular ve bir hatırlatma a�
     success(await broker.from('musteriler').update(previousFollowUp).eq('id', customerB))
   }
 })
+
+test('raporda danışman yalnız kendi satırını görür, broker kazancına erişemez', async () => {
+  const args = { p_bas: '2020-01-01T00:00:00+03', p_bit: '2020-01-02T00:00:00+03' }
+  assert.ok((await anon.rpc('gosterim_raporu', args)).error)
+  assert.ok((await anon.rpc('broker_kazanc_ozeti')).error)
+  const rows = success(await advisor.rpc('gosterim_raporu', args))
+  assert.deepEqual(rows.map(row => row.danisman_id), [advisorB])
+  assert.equal(rows[0].ev_sayisi, 2001)
+  assert.deepEqual(success(await advisor.rpc('gosterim_raporu', args).eq('danisman_id', advisorA)), [])
+  assert.ok(success(await broker.rpc('gosterim_raporu', args)).some(row => row.danisman_id === advisorA && !row.ev_sayisi))
+  for (const p_ofis of [true, false]) assert.deepEqual(success(await advisor.rpc('broker_kazanc_ozeti', { p_ofis })), [])
+})
