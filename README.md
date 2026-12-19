@@ -177,3 +177,11 @@ Broker, danışman görünümünü değiştirebilir, **Kime** alanından görev 
 - Inter, açık zemin, beyaz kart ve ince ayırıcı kullanın. Renkleri ve ölçüleri `src/style.css` içindeki değişkenlerden alın.
 - Üç düğme türü kullanın: sarı ana eylem, beyaz kenarlıklı ikincil eylem, seçim kapsülü veya segment. Ekranda en fazla bir sarı ana eylem olsun. Silme eylemini kırmızı metinle gösterin.
 - Dokunma hedeflerini en az 44 px yapın. İnce çizgili SVG simgeleri kullanın ve yalnız simge içeren düğmelere erişilebilir ad verin.
+
+## Gösterim raporu ve broker kazancı
+
+Önce 0021 dahil önceki güncellemeleri uygulayın. Ardından Supabase SQL Editor’de sırasıyla [0022_broker_kazanci.sql](supabase/migrations/0022_broker_kazanci.sql) ve [0023_gosterim_raporu.sql](supabase/migrations/0023_gosterim_raporu.sql) dosyalarını çalıştırın. Bu iki güncelleme yalnızca okuma işlevleri ekler.
+
+**Menü → Broker → Gösterim raporu** ekranında dönem seçin. Özel aralıkta iki tarih de dahildir. Günün veya danışmanın toplamına dokunarak ziyaretleri açın. Broker Excel’e aktarabilir. Danışman doğrudan `/raporlar/gosterim` adresini açarsa yalnız kendi satırını görür.
+
+**Kazançlarım → Benim** broker için tüm ofis paylarını ve kendi danışmanlık hakedişlerini toplar. **Ofis toplamı** tüm komisyonları gösterir. Tek bir kişi seçildiğinde yalnız danışmanlık hakedişi hesaplanır. Onaylanan işlem beklenen tarihe göre listelenir. Tahsilat kaydedilince bekleyenlerden çıkar ve tamamlanma ayının kazancına girer.

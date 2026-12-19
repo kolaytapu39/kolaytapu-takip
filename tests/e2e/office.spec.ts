@@ -449,6 +449,10 @@ test('danışmanın satışı broker onayıyla kazanca geçer ve düzeltme gerek
 
     await signIn(brokerPage, 'broker@example.test')
     await expect(brokerPage.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
+    await brokerPage.goto('/kazanclarim')
+    await expect(brokerPage.getByLabel('Danışman', { exact: true })).toHaveValue('mine')
+    await expect(brokerPage.locator('.earnings-summary')).toContainText(/Ofis payı ₺.* · Danışmanlık ₺/)
+    const earned = await brokerPage.locator('.earnings-total').innerText()
     await brokerPage.goto('/menu')
     await brokerPage.getByRole('link', { name: /Onay bekleyenler \d+/ }).click()
     await brokerPage.getByRole('link', { name: new RegExp(title) }).click()
@@ -462,8 +466,13 @@ test('danışmanın satışı broker onayıyla kazanca geçer ve düzeltme gerek
     await expect(brokerPage.getByText('Toplam komisyon', { exact: true })).toBeVisible()
     await page.reload()
     await expect(page.locator('.earnings-total')).toHaveText('₺0')
-    await expect(page.getByRole('heading', { name: 'Beklenen', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Beklenen kazanç', exact: true })).toBeVisible()
     await expect(page.getByText(/₺2.000 bekleniyor/)).toBeVisible()
+    await brokerPage.goto('/kazanclarim')
+    await expect(brokerPage.locator('.earnings-total')).toHaveText(earned)
+    const waiting = brokerPage.locator('section.panel').filter({ hasText: 'Bekleyen satışlar' })
+    await expect(waiting.getByRole('link', { name: new RegExp(title) })).toBeVisible()
+    await expect(waiting).toContainText('₺3.000 bekleniyor')
     await expectPrivateCommissions(page)
     const calendar = (date: string) => '/takvim?gorunum=gun&gun=' + date
     const tapu = 'Tapu · ' + property?.portfoy_no
@@ -489,6 +498,13 @@ test('danışmanın satışı broker onayıyla kazanca geçer ve düzeltme gerek
     await brokerPage.getByRole('button', { name: 'Tahsil edildi', exact: true }).click()
     await expect(brokerPage.getByRole('heading', { name: 'Satış detayı' })).toBeVisible()
     await page.goto('/kazanclarim')
+    const saleUrl = brokerPage.url()
+    await brokerPage.goto('/kazanclarim')
+    const prior = Number(earned.replace(/[^0-9]/g, ''))
+    await expect(brokerPage.locator('.earnings-total')).toHaveText('₺' + (prior + 3000).toLocaleString('tr-TR'))
+    await expect(waiting).toContainText('Beklenen işlem yok.')
+    await expect(brokerPage.locator('#monthly-sales')).toContainText('₺3.000')
+    await brokerPage.goto(saleUrl)
     await expect(page.getByText('Beklenen işlem yok.')).toBeVisible()
     await expectNoHorizontalOverflow(page)
     await page.reload()
@@ -809,11 +825,12 @@ test.describe('iPhone standalone takvim bağlantısı', () => {
   })
 })
 
-test.describe('mobil çoklu gösterim', () => {
+test.describe('çoklu gösterim ve rapor', () => {
   test.use({ isMobile: true, hasTouch: true })
 
-  for (const viewport of [{ width: 390, height: 844 }, { width: 375, height: 667 }]) {
+  for (const viewport of [{ width: 390, height: 844 }, { width: 375, height: 667 }, { width: 1280, height: 844 }]) {
     test(`üç ev aynı ziyarette kaydedilir ve ${viewport.width}×${viewport.height} ekranda taşmaz`, async ({ page }) => {
+      test.setTimeout(60000)
       await page.setViewportSize(viewport)
       const broker = createClient(process.env.VITE_SUPABASE_URL!, process.env.VITE_SUPABASE_ANON_KEY!, {
         auth: { persistSession: false, autoRefreshToken: false },
@@ -826,7 +843,7 @@ test.describe('mobil çoklu gösterim', () => {
       const outsideAddress = 'Park Caddesi, 9 numaralı ev'
       const titles = ['Bahçe Katı Uzun Portföy Başlığı', 'Kaldırılacak Ev', 'Çatı Katı']
       const { data: customer, error: customerError } = await broker.from('musteriler').insert({
-        ad_soyad: customerName, telefon: '5550440' + viewport.width, danisman_id: advisorId,
+        ad_soyad: customerName, telefon: '5550440' + String(viewport.width).slice(-3), danisman_id: advisorId,
       }).select('id').single()
       expect(customerError).toBeNull()
       let properties: { id: string; baslik: string }[] = []
@@ -909,6 +926,38 @@ test.describe('mobil çoklu gösterim', () => {
         await expect(page.getByText(outsideAddress, { exact: true })).toBeHidden()
         await page.getByText(title, { exact: true }).click()
         await expect(page.getByText(outsideAddress, { exact: true })).toBeVisible()
+        await checkOverflow()
+
+        await page.goto('/raporlar/gosterim')
+        const radio = (name: string) => page.getByRole('radio', { name, exact: true })
+        await expect(radio(viewport.width <= 600 ? 'Liste' : 'Tablo')).toBeChecked()
+        await radio('Özel').check()
+        await page.getByLabel('Başlangıç', { exact: true }).fill(date)
+        await page.getByLabel('Bitiş', { exact: true }).fill(shiftDay(date, 14))
+        await expect(page.locator('dd')).toHaveText(['3', '1', '1', 'Test Broker'])
+        await radio('Liste').check()
+        await checkOverflow()
+        await page.locator('.report-row').filter({ hasText: 'Test Broker' }).first().click()
+        const sheet = page.getByRole('dialog')
+        await expect(sheet.getByRole('link', { name: customerName })).toHaveAttribute('href', '/musteriler/' + customer!.id)
+        await sheet.getByText('Kapat').click()
+        await radio('Tablo').check()
+        await checkOverflow()
+        const row = page.getByRole('row').filter({ hasText: 'Test Broker' })
+        await row.getByRole('button', { name: '3', exact: true }).first().click()
+        await expect(sheet).toContainText('14:25')
+        await expect(sheet).toContainText(customerName)
+        for (const text of [titles[0], titles[2], outsideAddress]) await expect(sheet).toContainText(text)
+        await expect(sheet.locator('.report-home')).toHaveCount(3)
+        expect(await sheet.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+        await checkOverflow()
+        await sheet.getByText('Kapat').click()
+        await row.getByRole('button').last().click()
+        await expect(sheet).toHaveAccessibleName(/Tüm dönem · 3 gösterim/)
+        await sheet.getByText('Kapat').click()
+        await page.locator('tfoot button').first().click()
+        await expect(sheet).toHaveAccessibleName(/Tüm danışmanlar/)
+        await sheet.getByText('Kapat').click()
         await checkOverflow()
       } finally {
         expect((await broker.from('musteriler').delete().eq('id', customer!.id)).error).toBeNull()

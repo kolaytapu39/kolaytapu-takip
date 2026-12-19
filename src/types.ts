@@ -456,3 +456,15 @@ export interface RecurringExpense extends RecurringExpenseInput, Omit<ExpenseInp
 }
 
 export type OfficeIncome = Pick<Sale, 'ofis_payi' | 'tamamlanma_tarihi'>
+
+export type ReportHome = Pick<OfficeShowingRow, 'id' | 'tarih' | 'musteri_id' | 'musteri_adi' |
+  'danisman_id' | 'danisman_adi' | 'portfoy_baslik' | 'portfoy_no' | 'disaridan_adres' |
+  'kapak_yolu' | 'ilgi' | 'sonuc'> & { portfoy_fiyat: number | null }
+
+export interface ReportCount {
+  gun: string | null
+  danisman_id: string
+  danisman_adi: string
+  ev_sayisi: number
+  ziyaret_sayisi: number
+}

@@ -45,7 +45,7 @@ export function ExcelExport({ broker }: { broker: boolean }) {
   </section>
 }
 
-async function workbook(sheets: Awaited<ReturnType<typeof getExportSheets>>) {
+export async function workbook(sheets: Awaited<ReturnType<typeof getExportSheets>>) {
   const { default: writeXlsxFile } = await import('write-excel-file/browser')
   return writeXlsxFile(sheets.map(sheet => ({
     sheet: sheet.name,

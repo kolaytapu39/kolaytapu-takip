@@ -547,3 +547,16 @@ small.muted { display: block; }
 .calendar-rows .showing-visit > ul { margin: 0; padding: 0 var(--space-2) var(--space-2); }
 
 .calendar-deal-marker { @apply inline-block size-2 rounded-full bg-current; }
+
+.report-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--card); }
+.report-scroll table { width: 100%; border-collapse: separate; border-spacing: 2px; text-align: center; font-size: 14px; }
+.report-scroll th { padding: var(--space-2); min-width: 66px; }
+.report-scroll tr > :first-child { position: sticky; left: 0; min-width: 120px; max-width: 150px; text-align: left; background: var(--card); border-right: 1px solid var(--line); }
+.report-scroll tfoot, .report-scroll td:last-child { font-weight: 700; background: var(--segment); }
+.report-cell, .report-row { min-height: 44px; width: 100%; }
+.report-cell:disabled { color: var(--muted); }
+.report-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); text-align: left; }
+.report-row + .report-row, .report-home { border-top: 1px solid var(--line); }
+.report-home { display: flex; align-items: center; gap: var(--space-3); padding-block: var(--space-3); font-size: 14px; }
+.report-home .property-cover { width: 64px; height: 48px; aspect-ratio: auto; }
+.report-visit a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }

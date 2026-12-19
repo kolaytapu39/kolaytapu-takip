@@ -1,3 +1,4 @@
+import { interestLevels } from './lib/format'
 import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import * as api from './lib/api'
@@ -116,7 +117,6 @@ interface VisitHome {
   offer: string
 }
 
-const interestLevels = { 1: 'Yok', 2: 'Az', 3: 'Orta', 4: 'İyi', 5: 'Çok' }
 
 function homeIsIncomplete(home: VisitHome) {
   return !(home.property || home.address.trim()) || !home.interest || !home.outcome
