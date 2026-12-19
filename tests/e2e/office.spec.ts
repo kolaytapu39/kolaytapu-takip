@@ -450,7 +450,7 @@ test('danışmanın satışı broker onayıyla kazanca geçer ve düzeltme gerek
     await signIn(brokerPage, 'broker@example.test')
     await expect(brokerPage.getByRole('heading', { name: 'Görevler', exact: true })).toBeVisible()
     await brokerPage.goto('/kazanclarim')
-    await expect(brokerPage.getByLabel('Danışman', { exact: true })).toHaveValue('mine')
+    await expect(brokerPage.getByRole('combobox', { name: /^Danışman/ })).toHaveValue('mine')
     await expect(brokerPage.locator('.earnings-summary')).toContainText(/Ofis payı ₺.* · Danışmanlık ₺/)
     const earned = await brokerPage.locator('.earnings-total').innerText()
     await brokerPage.goto('/menu')
@@ -959,6 +959,20 @@ test.describe('çoklu gösterim ve rapor', () => {
         await expect(sheet).toHaveAccessibleName(/Tüm danışmanlar/)
         await sheet.getByText('Kapat').click()
         await checkOverflow()
+        if (viewport.width === 1280) {
+          const download = page.waitForEvent('download')
+          await page.getByRole('button', { name: 'Excel’e aktar' }).click()
+          const zip = new ZipReader(new Uint8ArrayReader(await readFile((await (await download).path())!)))
+          try {
+            const entry = (await zip.getEntries()).find(file => file.filename === 'xl/workbook.xml')
+            if (!entry || entry.directory) throw new Error('Excel çalışma kitabı bulunamadı.')
+            const xml = await entry.getData(new TextWriter())
+            expect(xml).toContain('name="Gösterim raporu"')
+            expect(xml).toContain('name="Gösterim detayları"')
+          } finally {
+            await zip.close()
+          }
+        }
       } finally {
         expect((await broker.from('musteriler').delete().eq('id', customer!.id)).error).toBeNull()
         if (properties.length) {

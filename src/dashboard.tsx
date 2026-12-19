@@ -134,7 +134,7 @@ function DashboardPeriod({ currentRange, previousRange, advisors, properties }: 
       const delta = values[item.key] - prior[item.key]
       return <div className="panel" key={item.key}>
         <span>{item.label}</span><strong>{item.format(values[item.key])}</strong>
-        {item.key === "showings" && <Link className="underline" to="/raporlar/gosterim">Raporu aç</Link>}
+        {item.key === "showings" && <Link className="inline-flex min-h-11 items-center underline" to="/raporlar/gosterim">Raporu aç</Link>}
         <span className="muted" aria-label={'Önceki döneme göre ' + (delta > 0 ? 'artış ' : delta < 0 ? 'azalış ' : 'değişim yok ') + item.format(Math.abs(delta))}>
           {delta > 0 ? '↑ ' : delta < 0 ? '↓ ' : ''}{item.format(Math.abs(delta))}
         </span>

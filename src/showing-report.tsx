@@ -104,7 +104,7 @@ function Results({ start, end, advisor, view, choose }: DayRange & {
           <td>{cell(person.total, { person })}</td></tr>)}</tbody>
         <tfoot><tr><th>Toplam</th>{days.map(day => <td key={day}>{cell(totals.get(day) ?? 0, { day })}</td>)}<td>{total}</td></tr></tfoot>
       </table>
-    </div> : days.map(day => <section className="panel" key={day}>
+    </div> : days.map(day => <section className="panel report-day" key={day}>
       <h2><button className="report-row" disabled={!totals.get(day)} onClick={() => select({ day })}>
         {longDate.format(new Date(day))}<span>{totals.get(day) ?? 0}</span></button></h2>
       {rows.map(person => <button key={person.id} className="report-row" disabled={!person.cells.has(day)}
@@ -112,16 +112,17 @@ function Results({ start, end, advisor, view, choose }: DayRange & {
     </section>)}
     {!advisor && <button className="secondary" disabled={save.busy} onClick={() => void save.run(download)}>Excel’e aktar</button>}
     {save.error && <Notice error>Rapor indirilemedi. Lütfen tekrar deneyin.</Notice>}
-    {selection && <ReportSheet {...selection} homes={homes} close={() => select(undefined)} />}
+    <ReportSheet selection={selection} homes={homes} close={() => select(undefined)} />
   </>
 }
 
-function ReportSheet({ person, day, homes, close }: Selection & { homes: ReportHome[]; close: () => void }) {
-  const selected = homes.filter(h => (!person || person.id === h.danisman_id) && (!day || istanbulDay(new Date(h.tarih)) === day))
+function ReportSheet({ selection, homes, close }: { selection?: Selection; homes: ReportHome[]; close: () => void }) {
+  const { person, day } = selection ?? {}
+  const selected = !selection ? [] : homes.filter(h => (!person || person.id === h.danisman_id) && (!day || istanbulDay(new Date(h.tarih)) === day))
   const title = [person?.name ?? 'Tüm danışmanlar', day ? longDate.format(new Date(day)) : 'Tüm dönem', selected.length + ' gösterim'].join(' · ')
   const visits = groupShowingVisits(selected)
-  return <SelectionSheet title={title} open onClose={close}>
-    <div className="selection-sheet-scroll">
+  return <SelectionSheet title={title} open={!!selection} onClose={close}>
+    <div className="selection-sheet-scroll report-visits">
       {visits.map(({ id, rows }, index) => {
         const first = rows[0]
         const date = istanbulDay(new Date(first.tarih))

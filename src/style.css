@@ -560,3 +560,6 @@ small.muted { display: block; }
 .report-home { display: flex; align-items: center; gap: var(--space-3); padding-block: var(--space-3); font-size: 14px; }
 .report-home .property-cover { width: 64px; height: 48px; aspect-ratio: auto; }
 .report-visit a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.report-day h2 { width: 100%; }
+.selection-sheet:has(.report-visits) h2 { text-transform: none; overflow-wrap: anywhere; }
+.report-visits .report-home small { white-space: normal; overflow-wrap: anywhere; }
